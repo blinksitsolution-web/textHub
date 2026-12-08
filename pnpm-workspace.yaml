@@ -1,3 +1,25 @@
 packages:
   - 'apps/*'
   - 'packages/*'
+
+# pnpm 12 waits a day before installing a freshly published release.
+# TextHub tracks the current stable registry versions, so that delay is off.
+minimumReleaseAge: 0
+
+overrides:
+  effect: 3.22.6
+  eslint-plugin-react-hooks>zod: 4.6.7
+  zod-validation-error>zod: 4.6.7
+  minimatch: 11.0.12
+  glob: 15.0.3
+
+allowBuilds:
+  '@scarf/scarf': false
+  '@parcel/watcher': true
+  '@prisma/client': true
+  '@prisma/engines': true
+  argon2: true
+  esbuild: true
+  msgpackr-extract: true
+  prisma: true
+  sharp: true

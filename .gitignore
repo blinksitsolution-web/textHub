@@ -9,4 +9,5 @@ coverage
 npm-debug.log*
 pnpm-debug.log*
 apps/api/prisma/*.db
+apps/api/src/generated
 .DS_Store

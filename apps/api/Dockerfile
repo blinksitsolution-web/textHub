@@ -1,5 +1,8 @@
-FROM node:22-bookworm-slim
-RUN corepack enable && corepack prepare pnpm@10.33.4 --activate
+FROM node:26.14.0-bookworm-slim
+RUN apt-get update -y \
+  && apt-get install -y --no-install-recommends openssl ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
+RUN corepack enable && corepack prepare pnpm@12.28.0 --activate
 WORKDIR /app
 COPY . .
 RUN pnpm install --frozen-lockfile \

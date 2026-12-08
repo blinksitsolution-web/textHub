@@ -3,9 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "description": "TextHub — Bulk SMS & Messaging API by Blinks IT Solution",
-  "packageManager": "pnpm@10.33.4",
+  "packageManager": "pnpm@12.28.0",
   "engines": {
-    "node": ">=22"
+    "node": ">=24.9"
   },
   "scripts": {
     "dev": "pnpm --filter @texthub/shared build && dotenv -e .env -- concurrently -n api,worker,web -c blue,magenta,green \"pnpm --filter @texthub/api dev\" \"pnpm --filter @texthub/api worker\" \"pnpm --filter @texthub/web dev\"",
@@ -19,18 +19,8 @@
     "postinstall": "pnpm --filter @texthub/shared build && pnpm --filter @texthub/api db:generate"
   },
   "devDependencies": {
-    "concurrently": "^9.1.2",
-    "dotenv-cli": "^8.0.0",
-    "prettier": "^3.5.3"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "@prisma/client",
-      "@prisma/engines",
-      "argon2",
-      "esbuild",
-      "msgpackr-extract",
-      "prisma"
-    ]
+    "concurrently": "^10.1.0",
+    "dotenv-cli": "^11.1.0",
+    "prettier": "^3.10.2"
   }
 }

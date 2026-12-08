@@ -10,7 +10,7 @@ TextHub is a multi-tenant SMS aggregation platform for the Ghanaian market. Busi
 
 - Next.js, TypeScript, Tailwind
 - NestJS, TypeScript, OpenAPI
-- PostgreSQL, Redis, BullMQ
+- PostgreSQL 19, Redis 8, BullMQ
 - Docker Compose
 - pnpm workspaces
 
@@ -18,8 +18,8 @@ Currency is GHS, stored as integer pesewas.
 
 ## Prerequisites
 
-- Node.js 22+
-- pnpm 10 (`corepack enable`)
+- Node.js 24.9 or newer. NestJS 12 is ESM, and the test runner needs that runtime. The Docker images use the current Node.js LTS, 26.14.
+- pnpm 12 (`corepack enable`)
 - Docker with Compose
 
 ## Run it locally
@@ -36,6 +36,8 @@ pnpm dev
 - Web: http://127.0.0.1:3000
 - API: http://127.0.0.1:4000
 - OpenAPI: http://127.0.0.1:4000/api/docs
+
+Postgres 19 and Redis 8.12 are the Compose images. A data volume created by an older Postgres major cannot be reused; reset it with `docker compose down -v` before the first start on 19.
 
 `pnpm dev` starts the API, the outbox worker, and the web app. The worker only publishes outbox rows onto the `texthub.outbox` queue. It does not send SMS.
 

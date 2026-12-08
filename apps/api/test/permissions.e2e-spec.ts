@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '../src/generated/prisma/client';
 import request from 'supertest';
 import { adminEmail, adminPassword, auth, createTestApp, login, resetDatabase } from './app';
 

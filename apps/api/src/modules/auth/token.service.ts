@@ -1,6 +1,6 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from '../../generated/prisma/client';
 import { createHash, randomBytes, randomUUID } from 'crypto';
 import { AppConfig } from '../../config/app-config.service';
 import type { RequestMeta } from '../../common/auth-context';

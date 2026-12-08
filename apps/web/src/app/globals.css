@@ -1,6 +1,18 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss';
+
+@theme {
+  --color-ink-950: #08111c;
+  --color-ink-900: #102033;
+  --color-ink-800: #183049;
+  --color-ink-700: #274664;
+  --color-canvas: #f3f5f7;
+  --color-line: #e3e7ee;
+  --color-signal-500: #c9841a;
+  --color-signal-700: #8a5a10;
+  --font-sans: var(--font-ibm), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-ibm-mono), ui-monospace, monospace;
+  --shadow-card: 0 1px 2px rgba(16, 32, 51, 0.04);
+}
 
 :root {
   color-scheme: light;

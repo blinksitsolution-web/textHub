@@ -1,4 +1,5 @@
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from './generated/prisma/client';
+import { createPrismaClient } from './prisma/create-client';
 import { Queue } from 'bullmq';
 import Redis from 'ioredis';
 import { loadEnvFile } from './config/load-env';
@@ -50,7 +51,7 @@ async function publishPending(prisma: PrismaClient, queue: Queue): Promise<void>
 }
 
 async function main(): Promise<void> {
-  const prisma = new PrismaClient();
+  const prisma = createPrismaClient();
   const connection = new Redis(process.env.REDIS_URL ?? 'redis://127.0.0.1:6379', {
     maxRetriesPerRequest: null,
   });

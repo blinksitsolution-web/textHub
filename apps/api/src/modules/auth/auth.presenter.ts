@@ -1,4 +1,4 @@
-import type { Membership, Tenant } from '@prisma/client';
+import type { Membership, Tenant } from '../../generated/prisma/client';
 import type { MembershipRole, TenantStatus, TenantType } from '@texthub/shared';
 
 export interface PublicUser {

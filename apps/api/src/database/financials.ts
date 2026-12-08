@@ -1,4 +1,4 @@
-import type { LedgerAccountType, Prisma, PrismaClient } from '@prisma/client';
+import type { LedgerAccountType, Prisma, PrismaClient } from '../generated/prisma/client';
 
 type Db = Prisma.TransactionClient | PrismaClient;
 

@@ -5,13 +5,13 @@ import './globals.css';
 const sans = IBM_Plex_Sans({
   subsets: ['latin'],
   weight: ['400', '500', '600'],
-  variable: '--font-sans',
+  variable: '--font-ibm',
 });
 
 const mono = IBM_Plex_Mono({
   subsets: ['latin'],
   weight: ['400', '500'],
-  variable: '--font-mono',
+  variable: '--font-ibm-mono',
 });
 
 export const metadata: Metadata = {
