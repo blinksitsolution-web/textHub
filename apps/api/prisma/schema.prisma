@@ -1,0 +1,294 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TenantType {
+  platform
+  direct
+  reseller
+  child
+}
+
+enum TenantStatus {
+  pending
+  active
+  suspended
+  rejected
+}
+
+enum UserStatus {
+  active
+  suspended
+  invited
+}
+
+enum MembershipRole {
+  platform_owner
+  platform_admin
+  platform_support
+  owner
+  admin
+  finance
+  developer
+  operator
+  viewer
+}
+
+enum MembershipStatus {
+  active
+  invited
+  revoked
+}
+
+enum LedgerAccountType {
+  customer_wallet_available
+  customer_wallet_reserved
+  provider_prepaid
+  provider_payable
+  platform_revenue
+  platform_suspense
+}
+
+enum LedgerDirection {
+  debit
+  credit
+}
+
+enum OutboxStatus {
+  pending
+  published
+  failed
+}
+
+enum ProviderCode {
+  hubtel
+  advest
+}
+
+model User {
+  id              String     @id @default(uuid()) @db.Uuid
+  email           String     @unique
+  passwordHash    String     @map("password_hash")
+  fullName        String     @map("full_name")
+  phoneE164       String?    @map("phone_e164")
+  status          UserStatus @default(active)
+  emailVerifiedAt DateTime?  @map("email_verified_at")
+  mfaEnabled      Boolean    @default(false) @map("mfa_enabled")
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  memberships      Membership[]
+  refreshTokens    RefreshToken[]
+  auditLogs        AuditLog[]       @relation("AuditActor")
+  tenantsCreated   Tenant[]         @relation("TenantCreatedBy")
+  tenantsApproved  Tenant[]         @relation("TenantApprovedBy")
+
+  @@map("users")
+}
+
+model Tenant {
+  id               String       @id @default(uuid()) @db.Uuid
+  parentId         String?      @map("parent_id") @db.Uuid
+  type             TenantType
+  name             String
+  slug             String       @unique
+  legalName        String?      @map("legal_name")
+  status           TenantStatus @default(pending)
+  countryCode      String       @default("GH") @map("country_code")
+  timezone         String       @default("Africa/Accra")
+  createdByUserId  String?      @map("created_by_user_id") @db.Uuid
+  approvedAt       DateTime?    @map("approved_at") @db.Timestamptz(6)
+  approvedByUserId String?      @map("approved_by_user_id") @db.Uuid
+  suspendedAt      DateTime?    @map("suspended_at") @db.Timestamptz(6)
+  suspensionReason String?      @map("suspension_reason")
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  parent      Tenant?  @relation("TenantHierarchy", fields: [parentId], references: [id])
+  children    Tenant[] @relation("TenantHierarchy")
+  createdBy   User?    @relation("TenantCreatedBy", fields: [createdByUserId], references: [id])
+  approvedBy  User?    @relation("TenantApprovedBy", fields: [approvedByUserId], references: [id])
+  memberships Membership[]
+  wallet      Wallet?
+  auditTargets AuditLog[] @relation("AuditTarget")
+
+  @@index([parentId])
+  @@index([type, status])
+  @@map("tenants")
+}
+
+model Membership {
+  id        String           @id @default(uuid()) @db.Uuid
+  tenantId  String           @map("tenant_id") @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  role      MembershipRole
+  status    MembershipStatus @default(active)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@unique([tenantId, userId])
+  @@index([userId])
+  @@map("memberships")
+}
+
+model RefreshToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  familyId     String    @map("family_id") @db.Uuid
+  tokenHash    String    @unique @map("token_hash")
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(6)
+  replacedById String?   @map("replaced_by_id") @db.Uuid
+  userAgent    String?   @map("user_agent")
+  ipAddress    String?   @map("ip_address")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, familyId])
+  @@map("refresh_tokens")
+}
+
+model AuditLog {
+  id             String   @id @default(uuid()) @db.Uuid
+  actorUserId    String?  @map("actor_user_id") @db.Uuid
+  actorTenantId  String?  @map("actor_tenant_id") @db.Uuid
+  targetTenantId String?  @map("target_tenant_id") @db.Uuid
+  action         String
+  entityType     String   @map("entity_type")
+  entityId       String?  @map("entity_id")
+  metadata       Json     @default("{}")
+  ipAddress      String?  @map("ip_address")
+  userAgent      String?  @map("user_agent")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  actor        User?   @relation("AuditActor", fields: [actorUserId], references: [id])
+  targetTenant Tenant? @relation("AuditTarget", fields: [targetTenantId], references: [id])
+
+  @@index([targetTenantId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([action])
+  @@map("audit_logs")
+}
+
+/// Customer wallet. Cached balances are not the financial record.
+/// Phase 2 posts balanced ledger entries and updates these caches in the same transaction.
+model Wallet {
+  id                      String   @id @default(uuid()) @db.Uuid
+  tenantId                String   @unique @map("tenant_id") @db.Uuid
+  currency                String   @default("GHS") @db.Char(3)
+  status                  String   @default("active")
+  availableBalancePesewas BigInt   @default(0) @map("available_balance_pesewas")
+  reservedBalancePesewas  BigInt   @default(0) @map("reserved_balance_pesewas")
+  createdAt               DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@map("wallets")
+}
+
+model LedgerAccount {
+  id        String            @id @default(uuid()) @db.Uuid
+  code      String            @unique
+  tenantId  String?           @map("tenant_id") @db.Uuid
+  type      LedgerAccountType
+  currency  String            @default("GHS") @db.Char(3)
+  name      String
+  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  entries LedgerEntry[]
+
+  @@index([tenantId])
+  @@index([type])
+  @@map("ledger_accounts")
+}
+
+model LedgerTransaction {
+  id             String   @id @default(uuid()) @db.Uuid
+  idempotencyKey String   @unique @map("idempotency_key")
+  kind           String
+  description    String
+  actorUserId    String?  @map("actor_user_id") @db.Uuid
+  referenceType  String?  @map("reference_type")
+  referenceId    String?  @map("reference_id")
+  metadata       Json     @default("{}")
+  postedAt       DateTime @default(now()) @map("posted_at") @db.Timestamptz(6)
+
+  entries LedgerEntry[]
+
+  @@map("ledger_transactions")
+}
+
+model LedgerEntry {
+  id            String          @id @default(uuid()) @db.Uuid
+  transactionId String          @map("transaction_id") @db.Uuid
+  accountId     String          @map("account_id") @db.Uuid
+  direction     LedgerDirection
+  amountPesewas BigInt          @map("amount_pesewas")
+  currency      String          @default("GHS") @db.Char(3)
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  transaction LedgerTransaction @relation(fields: [transactionId], references: [id])
+  account     LedgerAccount     @relation(fields: [accountId], references: [id])
+
+  @@index([transactionId])
+  @@index([accountId])
+  @@map("ledger_entries")
+}
+
+/// What Blinks has prepaid with, or owes, an upstream SMS provider.
+model ProviderAccount {
+  id                    String       @id @default(uuid()) @db.Uuid
+  providerCode          ProviderCode @unique @map("provider_code")
+  displayName           String       @map("display_name")
+  currency              String       @default("GHS") @db.Char(3)
+  prepaidBalancePesewas BigInt       @default(0) @map("prepaid_balance_pesewas")
+  payableBalancePesewas BigInt       @default(0) @map("payable_balance_pesewas")
+  status                String       @default("not_configured")
+  notes                 String?
+  createdAt             DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("provider_accounts")
+}
+
+model OutboxEvent {
+  id            String       @id @default(uuid()) @db.Uuid
+  aggregateType String       @map("aggregate_type")
+  aggregateId   String       @map("aggregate_id")
+  eventType     String       @map("event_type")
+  payload       Json
+  status        OutboxStatus @default(pending)
+  availableAt   DateTime     @default(now()) @map("available_at") @db.Timestamptz(6)
+  publishedAt   DateTime?    @map("published_at") @db.Timestamptz(6)
+  attempts      Int          @default(0)
+  lastError     String?      @map("last_error")
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([status, availableAt])
+  @@map("outbox_events")
+}
+
+model IdempotencyKey {
+  id             String   @id @default(uuid()) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  scope          String
+  key            String
+  requestHash    String   @map("request_hash")
+  responseStatus Int?     @map("response_status")
+  responseBody   Json?    @map("response_body")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt      DateTime @map("expires_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, scope, key])
+  @@map("idempotency_keys")
+}

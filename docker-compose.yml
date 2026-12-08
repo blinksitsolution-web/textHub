@@ -1,0 +1,87 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: texthub
+      POSTGRES_PASSWORD: texthub
+      POSTGRES_DB: texthub
+    ports:
+      - '5432:5432'
+    volumes:
+      - texthub-postgres:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-test-db.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U texthub -d texthub']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - '6379:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    profiles: ['app']
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://texthub:texthub@postgres:5432/texthub?schema=public
+      REDIS_URL: redis://redis:6379
+      WEB_ORIGIN: http://127.0.0.1:3000
+      PORT: 4000
+    ports:
+      - '4000:4000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    profiles: ['app']
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://texthub:texthub@postgres:5432/texthub?schema=public
+      REDIS_URL: redis://redis:6379
+    command: ['node', 'apps/api/dist/worker.js']
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web:
+    profiles: ['app']
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        API_INTERNAL_URL: http://api:4000
+        JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+        COOKIE_SECURE: 'false'
+    environment:
+      API_INTERNAL_URL: http://api:4000
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+      COOKIE_SECURE: 'false'
+    ports:
+      - '3000:3000'
+    depends_on:
+      - api
+
+volumes:
+  texthub-postgres:

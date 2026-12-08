@@ -1,3 +1,110 @@
-# New repo
+# TextHub
 
-This repo was created by a Cursor cloud agent.
+Bulk SMS & Messaging API by **Blinks IT Solution**.
+
+One Platform. Multiple Networks. Unlimited Possibilities.
+
+TextHub is a multi-tenant SMS aggregation platform for the Ghanaian market. Businesses and resellers hold their own organisation, GHS wallet, and (in a later phase) API credentials. Blinks buys wholesale capacity from upstream providers and earns the margin between wholesale and retail. This repository is **phase 1**: identity, tenant hierarchy, permissions, audit, ledger-ready tables, and the SMS provider contract. It does not send SMS or take payment.
+
+## Stack
+
+- Next.js, TypeScript, Tailwind
+- NestJS, TypeScript, OpenAPI
+- PostgreSQL, Redis, BullMQ
+- Docker Compose
+- pnpm workspaces
+
+Currency is GHS, stored as integer pesewas.
+
+## Prerequisites
+
+- Node.js 22+
+- pnpm 10 (`corepack enable`)
+- Docker with Compose
+
+## Run it locally
+
+```bash
+cp .env.example .env
+docker compose up -d postgres redis
+pnpm install
+pnpm db:migrate
+pnpm db:seed
+pnpm dev
+```
+
+- Web: http://127.0.0.1:3000
+- API: http://127.0.0.1:4000
+- OpenAPI: http://127.0.0.1:4000/api/docs
+
+`pnpm dev` starts the API, the outbox worker, and the web app. The worker only publishes outbox rows onto the `texthub.outbox` queue. It does not send SMS.
+
+### Seeded platform admin
+
+Local only. Change the password before any shared deployment.
+
+- Email: `admin@blinksit.local`
+- Password: `ChangeMe-Admin-1`
+- Organisation: Blinks IT Solution (platform owner)
+
+A new direct business or reseller registers at `/register` and stays **pending** until this admin approves them. An approved reseller can create child customers. Child customers start active.
+
+### Full stack in Docker
+
+Infrastructure is the default Compose project. The API, worker, and web images are behind the `app` profile:
+
+```bash
+cp .env.example .env
+docker compose --profile app up --build
+```
+
+The API container applies migrations and the idempotent seed on startup.
+
+## Checks
+
+```bash
+pnpm lint
+pnpm test
+```
+
+Tests cover registration and login, refresh-token rotation and reuse, password hashing, tenant isolation (including a spoofed `X-Tenant-Id`), reseller child scope, and role permissions. They use the `texthub_test` database and do not call a provider or a payment gateway.
+
+## Layout
+
+```text
+apps/api          NestJS modular monolith and outbox worker
+apps/web          Next.js console
+packages/shared   Permissions, GHS formatting, Ghana numbers, segment estimate
+apps/api/src/providers   SMS provider interface
+  hubtel/         Adapter not implemented
+  advest/         Adapter not implemented — no API details invented
+.cursor/skills    Project skills for later phases
+docs/decisions    Architecture decisions
+```
+
+## Tenant model
+
+`platform` (Blinks IT Solution) → `direct` business or `reseller` → `child` customer.
+
+The tenant id used for authorisation comes from the membership (`X-Tenant-Id`), never from a body field. Platform administration is a separate permission set.
+
+## Money, still schema-only
+
+Three records, kept apart:
+
+1. Customer wallet (available and reserved).
+2. Provider account (what Blinks has prepaid or owes upstream).
+3. Platform revenue ledger account.
+
+Phase 1 creates the rows at zero. It does not post ledger entries. The ledger tables are append-only by design: later corrections will be reversing entries, not edits. Wallet reservation before send, and settlement after delivery, are phase 2. An ambiguous provider timeout must be marked unknown and reconciled. It must not be retried on a second provider.
+
+## Phase 2
+
+- Wallet engine: reserve, settle, release, refund, in one database transaction with balanced ledger entries.
+- Payments: Hubtel Payments or Paystack. Verify webhooks, dedupe them, and never credit a wallet from a browser redirect.
+- First real SMS path: Hubtel adapter from current official documentation and sandbox credentials, transactional outbox, delivery receipts, and reconciliation of the three financial records.
+- Advest stays unimplemented until Blinks IT Solution has official documentation, sandbox credentials, rates, and callback semantics.
+
+MFA for privileged users is a known gap. The column exists; enforcement does not.
+
+See `docs/decisions/0001-phase-1-foundation.md`.
