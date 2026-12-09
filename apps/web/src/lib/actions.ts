@@ -100,6 +100,19 @@ export async function logoutAction(): Promise<void> {
   redirect('/login');
 }
 
+export async function createRoleAction(_state: FormState, formData: FormData): Promise<FormState> {
+  const response = await api('/api/v1/admin/roles', {
+    method: 'POST',
+    body: JSON.stringify({
+      name: String(formData.get('name') ?? ''),
+      permissions: formData.getAll('permissions').map(String),
+    }),
+  });
+  if (!response.ok) return { error: await errorMessage(response, 'The role was not saved.') };
+  revalidatePath('/admin/roles');
+  redirect('/admin/roles');
+}
+
 export async function impersonateTenantAction(formData: FormData): Promise<void> {
   const id = String(formData.get('id') ?? '');
   const jar = await cookies();
