@@ -50,7 +50,7 @@ COOKIE_SECURE=false
 COOKIE_SAMESITE=lax
 ```
 
-`JWT_ACCESS_SECRET` must be at least 32 characters and must be the same value for the API and the web app. `API_INTERNAL_URL` is the address the Next.js server uses to reach the API. Leave it on `http://127.0.0.1:4000` even when a tunnel sits in front of the web app. `WEB_ORIGIN` is the origin the browser uses. It is the API CORS allow-list.
+`JWT_ACCESS_SECRET` must be at least 32 characters and must be the same value for the API and the web app. `API_INTERNAL_URL` is the address the Next.js server uses to reach the API. Leave it on `http://127.0.0.1:4000` even when a tunnel sits in front of the web app. `WEB_ORIGIN` is the origin the browser uses. It is the API CORS allow-list. Do not set `NODE_ENV` in this file. `next build` stops when `.env` forces `NODE_ENV=development`. Quote any value that contains a space, including `SEED_ADMIN_NAME="Platform Admin"`, or `source .env` splits it.
 
 ## 3. Install, migrate, seed, run
 
