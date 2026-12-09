@@ -11,4 +11,4 @@ RUN pnpm install --frozen-lockfile \
   && pnpm --filter @texthub/api build
 EXPOSE 4000
 WORKDIR /app/apps/api
-CMD ["sh", "-c", "pnpm exec prisma migrate deploy && pnpm exec tsx prisma/seed.ts && node dist/main.js"]
+CMD ["sh", "-c", "i=0; until pnpm exec prisma migrate deploy; do i=$((i+1)); if [ \"$i\" -ge 30 ]; then exit 1; fi; sleep 2; done; pnpm exec tsx prisma/seed.ts && node dist/main.js"]
