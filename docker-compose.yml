@@ -39,6 +39,7 @@ services:
       PORT: 4000
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-replace-with-a-random-string-of-at-least-32-characters}
       JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
+      NODE_OPTIONS: --dns-result-order=ipv4first
       REFRESH_TTL_DAYS: ${REFRESH_TTL_DAYS:-14}
       COOKIE_SECURE: 'false'
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@blinksit.local}
@@ -61,7 +62,8 @@ services:
       NODE_ENV: production
       DATABASE_URL: postgresql://texthub:texthub@postgres:5432/texthub?schema=public
       REDIS_URL: redis://redis:6379
-    command: ['node', 'apps/api/dist/worker.js']
+      NODE_OPTIONS: --dns-result-order=ipv4first
+    command: ['node', 'dist/worker.js']
     depends_on:
       postgres:
         condition: service_healthy
