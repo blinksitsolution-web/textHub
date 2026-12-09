@@ -1,0 +1,106 @@
+# Render Blueprint for a public TextHub demo. Every resource uses the free plan.
+# Free web services cannot receive private-network traffic, so the web app calls
+# the API's public URL. The API calls Postgres and Key Value on the private network.
+# https://render.com/docs/blueprint-spec
+# https://render.com/docs/free
+
+databases:
+  - name: texthub-db
+    plan: free
+    region: oregon
+    databaseName: texthub
+    user: texthub
+    ipAllowList: []
+
+services:
+  - type: keyvalue
+    name: texthub-redis
+    plan: free
+    region: oregon
+    maxmemoryPolicy: allkeys-lru
+    persistenceMode: "off"
+    ipAllowList: []
+
+  - type: web
+    name: texthub-api
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: npm install -g pnpm@12.28.0 && pnpm install --frozen-lockfile && pnpm --filter @texthub/shared build && pnpm --filter @texthub/api exec prisma generate && pnpm --filter @texthub/api build
+    startCommand: pnpm --filter @texthub/api exec prisma migrate deploy && pnpm --filter @texthub/api exec tsx prisma/seed.ts && node apps/api/dist/main.js
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: RUN_WORKER_IN_API
+        value: "true"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: texthub-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: texthub-redis
+          type: keyvalue
+          property: connectionString
+      - key: WEB_ORIGIN
+        fromService:
+          name: texthub-web
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_ACCESS_TTL_SECONDS
+        value: "900"
+      - key: REFRESH_TTL_DAYS
+        value: "14"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: COOKIE_SAMESITE
+        value: lax
+      - key: SEED_ADMIN_EMAIL
+        value: admin@blinksit.local
+      - key: SEED_ADMIN_PASSWORD
+        value: ChangeMe-Admin-1
+      - key: SEED_ADMIN_NAME
+        value: Platform Admin
+
+  - type: web
+    name: texthub-web
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: npm install -g pnpm@12.28.0 && pnpm install --frozen-lockfile && pnpm --filter @texthub/shared build && pnpm --filter @texthub/web build
+    startCommand: pnpm --filter @texthub/web exec next start --hostname 0.0.0.0 --port $PORT
+    healthCheckPath: /login
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: API_INTERNAL_URL
+        fromService:
+          name: texthub-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: WEB_ORIGIN
+        fromService:
+          name: texthub-web
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: NEXT_ALLOWED_ORIGINS
+        fromService:
+          name: texthub-web
+          type: web
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
+      - key: JWT_ACCESS_SECRET
+        fromService:
+          name: texthub-api
+          type: web
+          envVarKey: JWT_ACCESS_SECRET
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: COOKIE_SAMESITE
+        value: lax

@@ -67,6 +67,12 @@ pnpm dev
 
 A machine without Docker is covered in [docs/run-without-docker.md](docs/run-without-docker.md), including a public HTTPS tunnel in front of the web app.
 
+## Deploy a public demo
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/blinksitsolution-web/textHub)
+
+That button applies [`render.yaml`](render.yaml) on Render's free plan: Postgres, Key Value, the API, and the web app. Step-by-step instructions, the demo logins, and the free-tier limits are in [docs/deploy-render.md](docs/deploy-render.md).
+
 ## Checks
 
 ```bash

@@ -16,6 +16,10 @@ function splitList(value: string | undefined): string[] {
 }
 
 const allowedOrigins = splitList(process.env.NEXT_ALLOWED_ORIGINS);
+const renderHost = process.env.RENDER_EXTERNAL_HOSTNAME?.trim();
+if (renderHost && !allowedOrigins.includes(renderHost)) {
+  allowedOrigins.push(renderHost);
+}
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
