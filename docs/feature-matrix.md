@@ -58,6 +58,20 @@ Public operator consoles (Twilio, Infobip, Africa's Talking, Termii, ClickSend, 
 | SMTP, maintenance mode, feature flags, job counts, backup note              | built  | SMTP uses `SMTP_HOST` and falls back to the mock mailbox.                                                                                                                  |
 | Separate portals                                                            | built  | `/admin/login`, `/login`, `/reseller/login`. The API rejects the wrong portal. Child customers use `/login`, with reseller branding via `?reseller=` or the custom domain. |
 
+## Page audit (customer, reseller, child, owner)
+
+Before this pass, list pages for contacts, campaigns, developer tools, and most owner screens rendered data with no create, edit, or delete control. Send, wallet top-up, sender requests, child creation, tenant approve/suspend, and role creation already posted. After this pass, the pages below submit a form or button that the API writes.
+
+| Page                                                                                                   | Before             | After                                                              |
+| ------------------------------------------------------------------------------------------------------ | ------------------ | ------------------------------------------------------------------ |
+| Customer dashboard, send, wallet, sender IDs, settings                                                 | working or partial | working, plus SMS credit bundles, onboarding checklist             |
+| Contacts, groups, CSV import                                                                           | read-only          | add, import, delete                                                |
+| Campaign list and detail                                                                               | list only          | detail shows each recipient status                                 |
+| Developer keys, webhooks, OTP                                                                          | read-only          | create, revoke, sign, send/verify                                  |
+| Birthday SMS, request a service                                                                        | missing            | working                                                            |
+| Reseller children, transfers, prices                                                                   | partial            | children and transfers already posted; prices remain the rate list |
+| Owner operations, tenants, moderation, finance, DND, flags, maintenance, announcements, roles, refunds | read-only lists    | buttons and forms post to the API                                  |
+
 ## Still not done
 
 | Item                          | Why                                                                                                                                                                                                           |

@@ -2,6 +2,7 @@ import { ActionForm } from '@/components/action-form';
 import { Card } from '@/components/ui';
 import { RecordList } from '@/components/record-list';
 import { createRoleAction } from '@/lib/actions';
+import { createStaffAction } from '@/lib/work-actions';
 import { api } from '@/lib/api';
 
 export const metadata = { title: 'Admin roles' };
@@ -10,7 +11,7 @@ export default async function RolesPage() {
   const response = await api('/api/v1/admin/roles');
   const body = response.ok
     ? ((await response.json()) as {
-        roles: Array<{ name: string; permissions: string[]; users: string[] }>;
+        roles: Array<{ id: string; name: string; permissions: string[]; users: string[] }>;
         permissions: string[];
       })
     : { roles: [], permissions: [] };
@@ -37,6 +38,44 @@ export default async function RolesPage() {
                 </label>
               ))}
             </fieldset>
+          </ActionForm>
+        </div>
+      </Card>
+      <Card className="mb-4 max-w-lg p-4">
+        <h2 className="text-sm font-semibold">Add staff</h2>
+        <div className="mt-3">
+          <ActionForm action={createStaffAction} submitLabel="Create staff login">
+            <input
+              name="fullName"
+              required
+              placeholder="Full name"
+              className="h-10 w-full rounded-md border border-line px-3 text-sm"
+            />
+            <input
+              name="email"
+              type="email"
+              required
+              placeholder="Email"
+              className="h-10 w-full rounded-md border border-line px-3 text-sm"
+            />
+            <input
+              name="password"
+              type="password"
+              required
+              minLength={10}
+              placeholder="Password"
+              className="h-10 w-full rounded-md border border-line px-3 text-sm"
+            />
+            <select
+              name="roleId"
+              className="h-10 w-full rounded-md border border-line bg-white px-3 text-sm"
+            >
+              {body.roles.map((role) => (
+                <option key={role.id} value={role.id}>
+                  {role.name}
+                </option>
+              ))}
+            </select>
           </ActionForm>
         </div>
       </Card>

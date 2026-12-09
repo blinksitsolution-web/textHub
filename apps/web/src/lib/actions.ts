@@ -7,6 +7,7 @@ import { api, apiBase, cookieOptions } from './api';
 
 export interface FormState {
   error: string;
+  notice?: string;
   portalPath?: string;
 }
 

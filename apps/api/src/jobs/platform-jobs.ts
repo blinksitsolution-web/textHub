@@ -27,6 +27,49 @@ export async function runPlatformJobs(prisma: PrismaClient): Promise<void> {
   await deliverDueWebhooks(prisma);
   await sendDueReports(prisma);
   await applyRetention(prisma);
+  await sendBirthdays(prisma);
+}
+
+async function sendBirthdays(prisma: PrismaClient): Promise<void> {
+  const now = new Date();
+  const month = now.getUTCMonth();
+  const day = now.getUTCDate();
+  const year = String(now.getUTCFullYear());
+  const contacts = await prisma.contact.findMany({
+    where: { birthday: { not: null } },
+    take: 20,
+  });
+  for (const contact of contacts) {
+    if (!contact.birthday) continue;
+    if (contact.birthday.getUTCMonth() !== month || contact.birthday.getUTCDate() !== day) continue;
+    const fields = (contact.fields ?? {}) as { birthdayYear?: string };
+    if (fields.birthdayYear === year) continue;
+    const sender = await prisma.senderId.findFirst({
+      where: { tenantId: contact.tenantId, status: 'approved' },
+    });
+    const owner = await prisma.membership.findFirst({
+      where: { tenantId: contact.tenantId, role: 'owner', status: 'active' },
+    });
+    if (!sender || !owner) continue;
+    const { createAndDispatch } = await import('../domain/messaging');
+    try {
+      await createAndDispatch(prisma, {
+        tenantId: contact.tenantId,
+        actorUserId: owner.userId,
+        senderId: sender.value,
+        body: `Happy birthday ${contact.name || 'there'}.`,
+        recipients: [contact.phoneE164],
+        campaignName: 'Birthday',
+        classification: 'transactional',
+      });
+      await prisma.contact.update({
+        where: { id: contact.id },
+        data: { fields: { ...fields, birthdayYear: year } },
+      });
+    } catch {
+      /* wallet or sender rules can skip a birthday */
+    }
+  }
 }
 
 async function applyRetention(prisma: PrismaClient): Promise<void> {

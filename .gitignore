@@ -1,4 +1,6 @@
 node_modules
+apps/web/test-results
+apps/web/playwright-report
 dist
 **/dist/
 .next

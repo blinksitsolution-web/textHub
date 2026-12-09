@@ -2,6 +2,7 @@ import { ActionForm } from '@/components/action-form';
 import { Card, DataTable, PageHeader } from '@/components/ui';
 import { topUpAction } from '@/lib/actions';
 import { api } from '@/lib/api';
+import { buyBundleAction } from '@/lib/work-actions';
 import { requireSession } from '@/lib/session';
 import type { WalletView } from '@/lib/types';
 
@@ -23,6 +24,20 @@ export default async function WalletPage() {
   const invoices = invoiceResponse.ok
     ? ((await invoiceResponse.json()) as { items: Array<Record<string, string>> }).items
     : [];
+  const creditsResponse = await api('/api/v1/credits');
+  const credits = creditsResponse.ok
+    ? ((await creditsResponse.json()) as {
+        nonExpiry: number;
+        expiry: number;
+        bundles: Array<{
+          id: string;
+          name: string;
+          price: string;
+          smsCredits: number;
+          kind: string;
+        }>;
+      })
+    : { nonExpiry: 0, expiry: 0, bundles: [] };
 
   return (
     <>
@@ -31,6 +46,34 @@ export default async function WalletPage() {
         title="Wallet"
         description={`${wallet?.availableFormatted ?? '—'} available. ${wallet?.reservedFormatted ?? '—'} reserved. Low-balance alert at ${wallet?.lowBalanceFormatted ?? '—'}.`}
       />
+      <Card className="mb-4 p-4">
+        <h2 className="text-sm font-semibold">SMS credits</h2>
+        <p className="mt-1 text-sm text-slate-600">
+          Non-expiry {credits.nonExpiry}. Expiry {credits.expiry}. Buying a bundle takes the price
+          from the GHS wallet.
+        </p>
+        <ul className="mt-3 space-y-2">
+          {credits.bundles.map((bundle) => (
+            <li
+              key={bundle.id}
+              className="flex flex-wrap items-center justify-between gap-2 text-sm"
+            >
+              <span>
+                {bundle.name} · {bundle.price}
+              </span>
+              <form action={buyBundleAction}>
+                <input type="hidden" name="bundleId" value={bundle.id} />
+                <button
+                  type="submit"
+                  className="h-9 rounded-md bg-ink-900 px-3 text-sm font-medium text-white"
+                >
+                  Buy
+                </button>
+              </form>
+            </li>
+          ))}
+        </ul>
+      </Card>
       <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
         <Card className="p-4">
           <h2 className="text-sm font-semibold">Top up</h2>

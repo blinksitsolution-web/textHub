@@ -22,7 +22,9 @@ export default async function CampaignsPage() {
           <DataTable
             columns={['Name', 'Status', 'Sender', 'Recipients', 'When']}
             rows={items.map((item) => [
-              String(item.name),
+              <a key={String(item.id)} className="underline" href={`/campaigns/${item.id}`}>
+                {String(item.name)}
+              </a>,
               <StatusBadge key={String(item.id)} status={String(item.status)} />,
               String(item.senderId),
               String(item.recipients),

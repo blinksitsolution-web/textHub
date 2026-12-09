@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Card, DataTable, EmptyState, PageHeader } from './ui';
 
 export function RecordList({
@@ -11,7 +12,7 @@ export function RecordList({
   title: string;
   description: string;
   columns: string[];
-  rows: string[][];
+  rows: ReactNode[][];
 }) {
   return (
     <>

@@ -32,6 +32,7 @@ export default async function DashboardPage() {
         title={`${session.tenant.name}`}
         description="Balances come from the ledger. Delivery counts are messages this organisation sent in the last 14 days."
       />
+      <Onboarding />
       {!session.user.emailVerifiedAt ? (
         <p className="mb-4 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">
           Verify your email before sending SMS. Open Settings, or ask a platform admin to read the
@@ -68,6 +69,27 @@ export default async function DashboardPage() {
         )}
       </Card>
     </>
+  );
+}
+
+async function Onboarding() {
+  const response = await api('/api/v1/onboarding');
+  const items = response.ok
+    ? ((await response.json()) as { items: Array<{ key: string; label: string; done: boolean }> })
+        .items
+    : [];
+  if (items.length === 0 || items.every((item) => item.done)) return null;
+  return (
+    <Card className="mb-4 p-4">
+      <h2 className="text-sm font-semibold">Get started</h2>
+      <ul className="mt-2 space-y-1 text-sm">
+        {items.map((item) => (
+          <li key={item.key}>
+            {item.done ? 'Done' : 'To do'} · {item.label}
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 

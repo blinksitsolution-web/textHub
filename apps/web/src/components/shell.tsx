@@ -286,6 +286,8 @@ function navigation(session: Session): NavSection[] {
       { href: '/send', label: 'Send SMS', icon: 'send' },
       { href: '/campaigns', label: 'Campaigns', icon: 'campaigns' },
       { href: '/contacts', label: 'Contacts', icon: 'contacts' },
+      { href: '/birthday', label: 'Birthday SMS', icon: 'campaigns' },
+      { href: '/services', label: 'Request a service', icon: 'sender' },
       { href: '/reports', label: 'Reports', icon: 'reports' },
       { href: '/inbox', label: 'Inbox', icon: 'children' },
       { href: '/wallet', label: 'Wallet & billing', icon: 'wallet' },

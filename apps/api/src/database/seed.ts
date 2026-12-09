@@ -531,6 +531,29 @@ async function seedOwnerDesk(prisma: PrismaClient, amaId: string, resellerId: st
       },
     });
   }
+  await prisma.creditBundle.upsert({
+    where: { id: '00000000-0000-4000-8000-000000000010' },
+    update: {},
+    create: {
+      id: '00000000-0000-4000-8000-000000000010',
+      name: '200 non-expiry SMS',
+      kind: 'non_expiry',
+      smsCredits: 200,
+      pricePesewas: 1_600n,
+    },
+  });
+  await prisma.creditBundle.upsert({
+    where: { id: '00000000-0000-4000-8000-000000000011' },
+    update: {},
+    create: {
+      id: '00000000-0000-4000-8000-000000000011',
+      name: '100 expiry SMS',
+      kind: 'expiry',
+      smsCredits: 100,
+      pricePesewas: 600n,
+      validDays: 30,
+    },
+  });
   await prisma.promotion.upsert({
     where: { code: 'WELCOME100' },
     update: {},
