@@ -1,101 +1,82 @@
+import { BarChart } from '@/components/charts';
+import { Card, PageHeader } from '@/components/ui';
 import { api } from '@/lib/api';
 import { requireSession } from '@/lib/session';
-import type { AuditItem, WalletView } from '@/lib/types';
-import { Card, PageHeader, SampleNotice, StatusBadge } from '@/components/ui';
+import type { WalletView } from '@/lib/types';
 
 export const metadata = { title: 'Overview' };
 
+interface Summary {
+  sent: number;
+  delivered: number;
+  deliveryRate: number;
+  revenueFormatted: string;
+  days: Array<{ label: string; sent: number; delivered: number }>;
+}
+
 export default async function DashboardPage() {
   const session = await requireSession();
-  const [walletResponse, auditResponse] = await Promise.all([
+  const [walletResponse, summaryResponse] = await Promise.all([
     api('/api/v1/wallet'),
-    api('/api/v1/audit'),
+    api('/api/v1/reports/summary'),
   ]);
   const wallet = walletResponse.ok ? ((await walletResponse.json()) as WalletView) : null;
-  const audit = auditResponse.ok
-    ? ((await auditResponse.json()) as { items: AuditItem[] })
-    : { items: [] };
+  const summary = summaryResponse.ok
+    ? ((await summaryResponse.json()) as Summary)
+    : { sent: 0, delivered: 0, deliveryRate: 0, revenueFormatted: 'GHS 0.00', days: [] };
 
   return (
     <>
       <PageHeader
         eyebrow="Overview"
-        title={`Good to see you, ${session.user.fullName.split(' ')[0]}`}
-        description="Wallet figures are live opening balances. Message volume is sample data until sending is switched on."
+        title={`${session.tenant.name}`}
+        description="Balances come from the ledger. Delivery counts are messages this organisation sent in the last 14 days."
       />
+      {!session.user.emailVerifiedAt ? (
+        <p className="mb-4 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+          Verify your email before sending SMS. Open Settings, or ask a platform admin to read the
+          mailbox log.
+        </p>
+      ) : null}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi
-          label="Available balance"
-          value={wallet?.availableFormatted ?? '—'}
-          detail="Customer wallet · GHS"
-          live
-        />
+        <Kpi label="Available" value={wallet?.availableFormatted ?? '—'} detail="Customer wallet" />
         <Kpi
           label="Reserved"
           value={wallet?.reservedFormatted ?? '—'}
           detail="Holds, not final charges"
-          live
         />
-        <Kpi label="Messages (30 days)" value="12,480" detail="Sample" />
-        <Kpi label="Delivery mix" value="92% delivered" detail="Sample" />
+        <Kpi
+          label="Sent, 14 days"
+          value={String(summary.sent)}
+          detail={`${summary.delivered} delivered`}
+        />
+        <Kpi
+          label="Delivery rate"
+          value={`${summary.deliveryRate}%`}
+          detail="Of terminal messages"
+        />
       </div>
-      <SampleNotice>
-        The message counts and delivery mix are illustrations, not traffic from your organisation.
-      </SampleNotice>
-      <Card>
-        <div className="border-b border-line px-4 py-3">
-          <h2 className="text-sm font-semibold text-ink-950">Recent security activity</h2>
-        </div>
-        {audit.items.length === 0 ? (
-          <p className="px-4 py-8 text-sm text-slate-600">
-            No audit events for this organisation yet.
-          </p>
+      <Card className="mt-4 p-4">
+        <h2 className="text-sm font-semibold text-ink-950">Volume</h2>
+        <p className="mb-2 text-xs text-slate-500">
+          Ink bars are submitted. Gold bars are delivered.
+        </p>
+        {summary.days.length === 0 ? (
+          <p className="py-8 text-sm text-slate-600">No messages in the last 14 days.</p>
         ) : (
-          <ul className="divide-y divide-line">
-            {audit.items.slice(0, 8).map((item) => (
-              <li
-                key={item.id}
-                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm"
-              >
-                <div>
-                  <p className="font-medium text-ink-950">{item.action}</p>
-                  <p className="text-slate-500">
-                    {item.actorName ?? item.actorEmail ?? 'System'}
-                    {item.targetTenantName ? ` · ${item.targetTenantName}` : ''}
-                  </p>
-                </div>
-                <time className="font-mono text-xs text-slate-500" dateTime={item.createdAt}>
-                  {new Date(item.createdAt).toLocaleString('en-GB', { hour12: false })}
-                </time>
-              </li>
-            ))}
-          </ul>
+          <BarChart points={summary.days} label="Messages by day" />
         )}
       </Card>
-      {wallet ? <p className="mt-4 text-xs leading-5 text-slate-500">{wallet.ledgerNote}</p> : null}
-      <p className="sr-only">
-        Organisation status <StatusBadge status={session.tenant.status} />
-      </p>
     </>
   );
 }
 
-function Kpi({
-  label,
-  value,
-  detail,
-  live = false,
-}: {
-  label: string;
-  value: string;
-  detail: string;
-  live?: boolean;
-}) {
+function Kpi({ label, value, detail }: { label: string; value: string; detail: string }) {
   return (
     <Card className="px-4 py-4">
       <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
       <p className="mt-2 font-mono text-2xl font-medium tracking-tight text-ink-950">{value}</p>
-      <p className="mt-1 text-xs text-slate-500">{live ? detail : `${detail} · not live`}</p>
+      <p className="mt-1 text-xs text-slate-500">{detail}</p>
     </Card>
   );
 }

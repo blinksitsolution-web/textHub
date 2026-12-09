@@ -15,6 +15,8 @@ export interface Session {
     fullName: string;
     phoneE164: string | null;
     status: string;
+    emailVerifiedAt?: string | null;
+    mfaEnabled?: boolean;
   };
   tenant: {
     id: string;

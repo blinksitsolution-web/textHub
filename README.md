@@ -63,9 +63,13 @@ pnpm db:seed
 pnpm dev
 ```
 
-`pnpm dev` starts the API, the outbox worker, and the web app. The worker only publishes outbox rows onto the `texthub.outbox` queue. It does not send SMS.
+`pnpm dev` starts the API, the worker, and the web app. The worker publishes the outbox and runs scheduled campaigns and webhook retries. SMS uses the Hubtel sandbox until live credentials are set.
 
 A machine without Docker is covered in [docs/run-without-docker.md](docs/run-without-docker.md), including a public HTTPS tunnel in front of the web app.
+
+## What the app does
+
+Customers send and schedule SMS, keep contacts, request sender IDs, and pay from a GHS wallet. Resellers fund child accounts and set their prices. Blinks administrators approve tenants and sender IDs and read platform margin. Without live credentials the Hubtel adapter and checkout run in sandbox mode. The feature list is [docs/feature-matrix.md](docs/feature-matrix.md). Credentials for a real launch are [docs/go-live-credentials.md](docs/go-live-credentials.md). A child customer is also seeded: `efua@kejetia-shop.test` / `Shop-Pass-1`.
 
 ## Deploy a public demo
 
@@ -80,7 +84,7 @@ pnpm lint
 pnpm test
 ```
 
-Tests cover registration and login, refresh-token rotation and reuse, password hashing, tenant isolation (including a spoofed `X-Tenant-Id`), reseller child scope, and role permissions. They use the `texthub_test` database and do not call a provider or a payment gateway.
+Tests cover registration and login, refresh-token rotation, tenant isolation, reseller transfers, sandbox send and top-up, and the rule that an ambiguous provider timeout is not retried on another provider. They use the `texthub_test` database and do not call Hubtel or Paystack.
 
 ## Layout
 

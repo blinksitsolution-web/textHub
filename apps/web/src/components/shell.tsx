@@ -66,6 +66,7 @@ function navigation(session: Session): NavSection[] {
       {
         label: 'Platform',
         items: [
+          { href: '/admin', label: 'Operations', icon: 'overview' },
           { href: '/admin/tenants', label: 'Tenants', icon: 'tenants' },
           { href: '/admin/audit', label: 'Audit', icon: 'audit' },
           { href: '/admin/providers', label: 'Providers & revenue', icon: 'finance' },
@@ -82,6 +83,7 @@ function navigation(session: Session): NavSection[] {
       { href: '/campaigns', label: 'Campaigns', icon: 'campaigns' },
       { href: '/contacts', label: 'Contacts', icon: 'contacts' },
       { href: '/reports', label: 'Reports', icon: 'reports' },
+      { href: '/inbox', label: 'Inbox', icon: 'children' },
       { href: '/wallet', label: 'Wallet & billing', icon: 'wallet' },
       { href: '/sender-ids', label: 'Sender IDs', icon: 'sender' },
       { href: '/developer', label: 'Developer', icon: 'developer' },
@@ -120,7 +122,10 @@ export function Sidebar({ session }: { session: Session }) {
           <ul className="space-y-1">
             {section.items.map((item) => {
               const Icon = icons[item.icon];
-              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const active =
+                item.href === '/admin'
+                  ? pathname === '/admin'
+                  : pathname === item.href || pathname.startsWith(`${item.href}/`);
               return (
                 <li key={item.href}>
                   <Link

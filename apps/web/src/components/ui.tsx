@@ -138,14 +138,16 @@ export function SampleNotice({ children }: { children: ReactNode }) {
 }
 
 export function StatusBadge({ status }: { status: string }) {
-  const tone =
-    status === 'active' || status === 'Delivered'
-      ? 'bg-emerald-50 text-emerald-800 ring-emerald-200'
-      : status === 'pending' || status === 'Queued' || status === 'Accepted'
-        ? 'bg-amber-50 text-amber-900 ring-amber-200'
-        : status === 'suspended' || status === 'Undelivered' || status === 'rejected'
-          ? 'bg-red-50 text-red-800 ring-red-200'
-          : 'bg-slate-100 text-slate-700 ring-slate-200';
+  const normalized = status.toLowerCase();
+  const tone = ['active', 'delivered', 'approved', 'succeeded', 'posted', 'completed'].includes(
+    normalized,
+  )
+    ? 'bg-emerald-50 text-emerald-800 ring-emerald-200'
+    : ['pending', 'queued', 'accepted', 'scheduled', 'running', 'unknown'].includes(normalized)
+      ? 'bg-amber-50 text-amber-900 ring-amber-200'
+      : ['suspended', 'undelivered', 'rejected', 'failed'].includes(normalized)
+        ? 'bg-red-50 text-red-800 ring-red-200'
+        : 'bg-slate-100 text-slate-700 ring-slate-200';
   const label = status.replaceAll('_', ' ');
   return (
     <span

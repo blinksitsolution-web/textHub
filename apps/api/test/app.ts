@@ -22,20 +22,16 @@ export async function createTestApp(): Promise<TestContext> {
 
 export async function resetDatabase(prisma: PrismaClient): Promise<void> {
   await prisma.$executeRawUnsafe(`
-    TRUNCATE TABLE
-      ledger_entries,
-      ledger_transactions,
-      idempotency_keys,
-      outbox_events,
-      audit_logs,
-      refresh_tokens,
-      wallets,
-      ledger_accounts,
-      memberships,
-      provider_accounts,
-      tenants,
-      users
-    RESTART IDENTITY CASCADE
+    DO $$ DECLARE tables text;
+    BEGIN
+      SELECT string_agg(format('%I.%I', schemaname, tablename), ', ')
+        INTO tables
+      FROM pg_tables
+      WHERE schemaname = 'public' AND tablename <> '_prisma_migrations';
+      IF tables IS NOT NULL THEN
+        EXECUTE 'TRUNCATE TABLE ' || tables || ' RESTART IDENTITY CASCADE';
+      END IF;
+    END $$;
   `);
   await seedFoundation(prisma);
 }

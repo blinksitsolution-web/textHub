@@ -8,7 +8,39 @@ import type { AuthContext } from '../../common/auth-context';
 import { Public } from '../../common/public.decorator';
 import { requestMeta } from '../../common/request-meta';
 import { AuthService } from './auth.service';
+import { IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { ApiProperty } from '@nestjs/swagger';
 import { LoginDto, LogoutDto, RefreshDto, RegisterDto } from './dto';
+
+class TokenDto {
+  @ApiProperty()
+  @IsString()
+  @MinLength(20)
+  token!: string;
+}
+
+class ResetDto extends TokenDto {
+  @ApiProperty()
+  @IsString()
+  @MinLength(10)
+  @MaxLength(128)
+  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/)
+  password!: string;
+}
+
+class CodeDto {
+  @ApiProperty()
+  @IsString()
+  @MinLength(6)
+  @MaxLength(8)
+  code!: string;
+}
+
+class ForgotDto {
+  @ApiProperty()
+  @IsString()
+  email!: string;
+}
 import { TokenService } from './token.service';
 
 @ApiTags('auth')
@@ -84,6 +116,54 @@ export class AuthController {
   @ApiOperation({ summary: 'Current user, organisation, role, and permissions' })
   me(@CurrentAuth() auth: AuthContext) {
     return this.auth.me(auth.user.id, auth.tenant.id);
+  }
+
+  @Public()
+  @Post('forgot-password')
+  @HttpCode(200)
+  forgot(@Body() dto: ForgotDto) {
+    return this.auth.forgotPassword(dto.email);
+  }
+
+  @Public()
+  @Post('reset-password')
+  @HttpCode(200)
+  reset(@Body() dto: ResetDto) {
+    return this.auth.resetPassword(dto.token, dto.password);
+  }
+
+  @Public()
+  @Post('verify-email')
+  @HttpCode(200)
+  verify(@Body() dto: TokenDto) {
+    return this.auth.verifyEmail(dto.token);
+  }
+
+  @Post('resend-verification')
+  @ApiBearerAuth()
+  @HttpCode(200)
+  resend(@CurrentAuth() auth: AuthContext) {
+    return this.auth.resendVerification(auth.user.id);
+  }
+
+  @Post('mfa/setup')
+  @ApiBearerAuth()
+  setup(@CurrentAuth() auth: AuthContext) {
+    return this.auth.setupMfa(auth.user.id, auth.user.email);
+  }
+
+  @Post('mfa/enable')
+  @ApiBearerAuth()
+  @HttpCode(200)
+  enable(@CurrentAuth() auth: AuthContext, @Body() dto: CodeDto) {
+    return this.auth.enableMfa(auth.user.id, dto.code);
+  }
+
+  @Post('mfa/disable')
+  @ApiBearerAuth()
+  @HttpCode(200)
+  disable(@CurrentAuth() auth: AuthContext, @Body() dto: CodeDto) {
+    return this.auth.disableMfa(auth.user.id, dto.code);
   }
 
   private setCookies(

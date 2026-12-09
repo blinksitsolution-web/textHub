@@ -1,20 +1,22 @@
 import { SendComposer } from '@/components/send-composer';
-import { PageHeader, SampleNotice } from '@/components/ui';
+import { PageHeader } from '@/components/ui';
+import { api } from '@/lib/api';
 
 export const metadata = { title: 'Send SMS' };
 
-export default function SendPage() {
+export default async function SendPage() {
+  const response = await api('/api/v1/sender-ids');
+  const senders = response.ok
+    ? ((await response.json()) as { items: Array<{ value: string; status: string }> }).items
+    : [];
   return (
     <>
       <PageHeader
-        eyebrow="Send SMS"
-        title="Compose a message"
-        description="Check encoding and segment count before a send. Dispatch, wallet reservation, and delivery receipts arrive with the messaging phase."
+        eyebrow="Messages"
+        title="Send SMS"
+        description="Quick send, a scheduled campaign, or a recurring one. Cost is reserved from the wallet and settled when delivery is known."
       />
-      <SampleNotice>
-        The composer does not submit. No SMS is sent and no wallet is charged.
-      </SampleNotice>
-      <SendComposer />
+      <SendComposer senders={senders} />
     </>
   );
 }

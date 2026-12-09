@@ -44,6 +44,7 @@ export async function provisionTenantFinancials(
 export async function provisionPlatformFinancials(db: Db): Promise<void> {
   const accounts: Array<{ code: string; type: LedgerAccountType; name: string }> = [
     { code: 'platform:revenue:GHS', type: 'platform_revenue', name: 'TextHub platform revenue' },
+    { code: 'platform:cogs:GHS', type: 'platform_cogs', name: 'TextHub provider cost' },
     { code: 'platform:suspense:GHS', type: 'platform_suspense', name: 'TextHub suspense' },
     { code: 'provider:hubtel:prepaid:GHS', type: 'provider_prepaid', name: 'Hubtel prepaid' },
     { code: 'provider:hubtel:payable:GHS', type: 'provider_payable', name: 'Hubtel payable' },

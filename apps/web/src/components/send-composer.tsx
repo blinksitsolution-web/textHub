@@ -2,88 +2,119 @@
 
 import { useMemo, useState } from 'react';
 import { estimateSegments } from '@texthub/shared';
+import { sendSmsAction } from '@/lib/actions';
+import { ActionForm } from './action-form';
 
-export function SendComposer() {
-  const [body, setBody] = useState('Your appointment is confirmed for tomorrow at 10:00.');
+export function SendComposer({ senders }: { senders: Array<{ value: string; status: string }> }) {
+  const [body, setBody] = useState('Hello {{name}}, your order is ready.');
   const estimate = useMemo(() => estimateSegments(body), [body]);
+  const approved = senders.filter((sender) => sender.status === 'approved');
 
   return (
-    <form
-      className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]"
-      onSubmit={(event) => event.preventDefault()}
-    >
-      <div className="space-y-4 rounded-xl border border-line bg-white p-5 shadow-card">
-        <label className="block text-sm">
-          <span className="mb-1.5 block font-medium">Sender ID</span>
-          <select
-            disabled
-            className="h-10 w-full rounded-md border border-line bg-slate-50 px-3 text-sm"
-            aria-describedby="sender-note"
-          >
-            <option>No approved sender ID</option>
-          </select>
-          <span id="sender-note" className="mt-1 block text-xs text-slate-500">
-            Sender ID approval is not open in this phase.
-          </span>
-        </label>
-        <label className="block text-sm">
-          <span className="mb-1.5 block font-medium">Recipients</span>
-          <textarea
-            disabled
-            rows={3}
-            placeholder="One Ghana number per line, or a saved contact group"
-            className="w-full rounded-md border border-line bg-slate-50 px-3 py-2 text-sm"
-          />
-        </label>
-        <label className="block text-sm">
-          <span className="mb-1.5 block font-medium">Message</span>
-          <textarea
-            value={body}
-            onChange={(event) => setBody(event.target.value)}
-            rows={6}
-            className="w-full rounded-md border border-line px-3 py-2 text-sm outline-none ring-ink-900/15 focus:border-ink-700 focus:ring-2"
-            aria-describedby="segment-preview"
-          />
-        </label>
-        <button
-          type="button"
-          disabled
-          className="h-10 rounded-md bg-ink-900 px-4 text-sm font-medium text-white opacity-50"
-        >
-          Review and send
-        </button>
-        <p className="text-sm text-slate-600">
-          Sending is disabled until the wallet, ledger, and provider phases are in place. This
-          preview does not contact a network.
-        </p>
+    <ActionForm action={sendSmsAction} submitLabel="Send or schedule">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
+        <div className="space-y-4">
+          <label className="block text-sm">
+            <span className="mb-1.5 block font-medium">Sender ID</span>
+            <select
+              name="senderId"
+              required
+              className="h-10 w-full rounded-md border border-line bg-white px-3 text-sm"
+            >
+              {approved.length === 0 ? <option value="">No approved sender ID</option> : null}
+              {approved.map((sender) => (
+                <option key={sender.value} value={sender.value}>
+                  {sender.value}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1.5 block font-medium">Campaign name</span>
+            <input
+              name="campaignName"
+              className="h-10 w-full rounded-md border border-line px-3 text-sm"
+              placeholder="Optional"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1.5 block font-medium">Recipients</span>
+            <textarea
+              name="recipients"
+              required
+              rows={4}
+              placeholder="One Ghana number per line"
+              className="w-full rounded-md border border-line px-3 py-2 text-sm"
+              defaultValue="0241234567"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1.5 block font-medium">Message</span>
+            <textarea
+              name="body"
+              required
+              rows={6}
+              value={body}
+              onChange={(event) => setBody(event.target.value)}
+              className="w-full rounded-md border border-line px-3 py-2 text-sm"
+            />
+          </label>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="text-sm">
+              <span className="mb-1.5 block font-medium">Schedule</span>
+              <input
+                type="datetime-local"
+                name="scheduleAt"
+                className="h-10 w-full rounded-md border border-line px-3 text-sm"
+              />
+            </label>
+            <label className="text-sm">
+              <span className="mb-1.5 block font-medium">Repeat</span>
+              <select
+                name="recurrence"
+                className="h-10 w-full rounded-md border border-line bg-white px-3 text-sm"
+                defaultValue="none"
+              >
+                <option value="none">Once</option>
+                <option value="daily">Daily</option>
+                <option value="weekly">Weekly</option>
+              </select>
+            </label>
+            <label className="text-sm">
+              <span className="mb-1.5 block font-medium">Class</span>
+              <select
+                name="classification"
+                className="h-10 w-full rounded-md border border-line bg-white px-3 text-sm"
+                defaultValue="transactional"
+              >
+                <option value="transactional">Transactional</option>
+                <option value="marketing">Marketing</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <aside className="h-fit rounded-xl border border-line bg-white p-4 text-sm shadow-card">
+          <p className="font-medium text-ink-950">Before you send</p>
+          <dl className="mt-3 space-y-2 text-slate-600">
+            <div className="flex justify-between">
+              <dt>Encoding</dt>
+              <dd>{estimate.encoding === 'gsm7' ? 'GSM-7' : 'Unicode'}</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt>Segments</dt>
+              <dd className="font-mono">{estimate.segments}</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt>Units</dt>
+              <dd className="font-mono">{estimate.units}</dd>
+            </div>
+          </dl>
+          <p className="mt-3 text-xs leading-5 text-slate-500">
+            The API removes duplicates, invalid numbers, and STOP opt-outs, then shows the GHS cost
+            on the campaign after submit. {'{{name}}'} and {'{{phone}}'} come from contacts.
+          </p>
+        </aside>
       </div>
-      <aside
-        id="segment-preview"
-        className="h-fit rounded-xl border border-line bg-white p-5 shadow-card"
-        aria-live="polite"
-      >
-        <h2 className="text-sm font-semibold text-ink-950">Segment preview</h2>
-        <dl className="mt-4 space-y-3 text-sm">
-          <div className="flex justify-between gap-4">
-            <dt className="text-slate-500">Encoding</dt>
-            <dd className="font-mono text-ink-950">
-              {estimate.encoding === 'gsm7' ? 'GSM-7' : 'Unicode'}
-            </dd>
-          </div>
-          <div className="flex justify-between gap-4">
-            <dt className="text-slate-500">Units</dt>
-            <dd className="font-mono text-ink-950">{estimate.units}</dd>
-          </div>
-          <div className="flex justify-between gap-4">
-            <dt className="text-slate-500">Segments</dt>
-            <dd className="font-mono text-ink-950">{estimate.segments}</dd>
-          </div>
-          <div className="flex justify-between gap-4">
-            <dt className="text-slate-500">Estimated cost</dt>
-            <dd className="text-ink-950">Shown before send in phase 2</dd>
-          </div>
-        </dl>
-      </aside>
-    </form>
+    </ActionForm>
   );
 }

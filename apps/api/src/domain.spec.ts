@@ -1,9 +1,14 @@
 import {
+  cleanRecipients,
   estimateSegments,
   formatPesewas,
+  ghanaNetwork,
   normalizeGhanaPhone,
   permissionsForRole,
 } from '@texthub/shared';
+import { mayFailover } from './domain/sms-gateway';
+import { totpCode, verifyTotp } from './domain/totp';
+import { assertBalanced, LedgerError } from './domain/ledger';
 import type { SmsProvider } from './providers/sms-provider.interface';
 import type { SendSmsResult } from './providers/sms-provider.types';
 
@@ -65,6 +70,41 @@ describe('segments', () => {
     expect(estimateSegments('€'.repeat(81))).toMatchObject({ encoding: 'gsm7', segments: 2 });
     expect(estimateSegments('Hello 😊')).toMatchObject({ encoding: 'ucs2', segments: 1 });
     expect(estimateSegments('你'.repeat(71)).segments).toBe(2);
+  });
+});
+
+describe('routing and cleaning', () => {
+  it('does not fail over an ambiguous timeout', () => {
+    expect(mayFailover({ outcome: 'unknown', ambiguous: true })).toBe(false);
+    expect(mayFailover({ outcome: 'rejected', ambiguous: true })).toBe(false);
+    expect(mayFailover({ outcome: 'rejected', ambiguous: false })).toBe(true);
+  });
+
+  it('drops duplicates, invalid numbers, and opt-outs', () => {
+    const cleaned = cleanRecipients(
+      ['0241234567', '233241234567', 'nope', '+233271234567'],
+      new Set(['+233271234567']),
+    );
+    expect(cleaned.accepted).toEqual(['+233241234567']);
+    expect(cleaned.duplicates).toEqual(['+233241234567']);
+    expect(cleaned.invalid).toEqual(['nope']);
+    expect(cleaned.suppressed).toEqual(['+233271234567']);
+    expect(ghanaNetwork('+233241234567')).toBe('mtn');
+    expect(ghanaNetwork('+233201112233')).toBe('telecel');
+    expect(ghanaNetwork('+233271234567')).toBe('airteltigo');
+  });
+
+  it('verifies a TOTP code and rejects an unbalanced ledger', () => {
+    const secret = 'JBSWY3DPEHPK3PXP';
+    const code = totpCode(secret, 1_700_000_000_000);
+    expect(verifyTotp(secret, code, 1_700_000_000_000)).toBe(true);
+    expect(verifyTotp(secret, '000000', 1_700_000_000_000)).toBe(false);
+    expect(() =>
+      assertBalanced([
+        { accountCode: 'a', direction: 'debit', amountPesewas: 10n },
+        { accountCode: 'b', direction: 'credit', amountPesewas: 9n },
+      ]),
+    ).toThrow(LedgerError);
   });
 });
 

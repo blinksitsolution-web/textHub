@@ -28,9 +28,9 @@ export function configureApp(app: INestApplication): void {
   const swaggerConfig = new DocumentBuilder()
     .setTitle('TextHub API')
     .setDescription(
-      'Bulk SMS & Messaging API by Blinks IT Solution. One Platform. Multiple Networks. Unlimited Possibilities. Phase 1 covers identity, tenants, and the provider contract. It does not send SMS or take payments.',
+      'Bulk SMS and messaging API by Blinks IT Solution. One Platform. Multiple Networks. Unlimited Possibilities. Wallet, messaging, and provider calls use sandbox mode until live credentials are set.',
     )
-    .setVersion('0.1.0')
+    .setVersion('0.2.0')
     .addBearerAuth()
     .addApiKey({ type: 'apiKey', name: 'X-Tenant-Id', in: 'header' }, 'tenant')
     .build();

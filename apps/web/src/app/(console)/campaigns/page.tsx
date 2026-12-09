@@ -1,31 +1,42 @@
-import { sampleCampaigns } from '@/lib/sample';
-import { Card, DataTable, PageHeader, SampleNotice, StatusBadge } from '@/components/ui';
+import { Card, DataTable, EmptyState, PageHeader, StatusBadge } from '@/components/ui';
+import { api } from '@/lib/api';
 
 export const metadata = { title: 'Campaigns' };
 
-export default function CampaignsPage() {
+export default async function CampaignsPage() {
+  const response = await api('/api/v1/campaigns');
+  const items = response.ok
+    ? ((await response.json()) as { items: Array<Record<string, string | number | null>> }).items
+    : [];
   return (
     <>
       <PageHeader
-        eyebrow="Campaigns"
+        eyebrow="Messages"
         title="Campaigns"
-        description="Bulk sends, schedules, and cancellation will live here. The rows below show the table you will use."
+        description="Scheduled rows wait for the worker. Completed rows have already been billed."
       />
-      <SampleNotice>
-        These campaigns are placeholders. They are not stored and were not submitted to a network.
-      </SampleNotice>
-      <Card>
-        <DataTable
-          columns={['Campaign', 'Status', 'Recipients', 'Sender ID', 'When']}
-          rows={sampleCampaigns.map((row) => [
-            row.name,
-            <StatusBadge key={row.name} status={row.status} />,
-            row.recipients,
-            row.sender,
-            row.when,
-          ])}
-        />
-      </Card>
+      {items.length === 0 ? (
+        <EmptyState title="No campaigns" body="Send a message to create the first one." />
+      ) : (
+        <Card>
+          <DataTable
+            columns={['Name', 'Status', 'Sender', 'Recipients', 'When']}
+            rows={items.map((item) => [
+              String(item.name),
+              <StatusBadge key={String(item.id)} status={String(item.status)} />,
+              String(item.senderId),
+              String(item.recipients),
+              when(String(item.scheduleAt ?? item.createdAt)),
+            ])}
+          />
+        </Card>
+      )}
     </>
   );
+}
+
+function when(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString('en-GB', { hour12: false });
 }

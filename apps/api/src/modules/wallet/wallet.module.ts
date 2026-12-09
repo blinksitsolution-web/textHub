@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { WalletController } from './wallet.controller';
 
-@Module({ controllers: [WalletController] })
+/** Wallet routes live on PlatformController so the ledger responses stay in one place. */
+@Module({})
 export class WalletModule {}

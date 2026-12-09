@@ -151,6 +151,111 @@ export async function createMemberAction(
   redirect('/settings');
 }
 
+export async function sendSmsAction(_state: FormState, formData: FormData): Promise<FormState> {
+  const recipients = String(formData.get('recipients') ?? '')
+    .split(/[\s,;]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const scheduleAt = String(formData.get('scheduleAt') ?? '');
+  const response = await api('/api/v1/messages', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': crypto.randomUUID() },
+    body: JSON.stringify({
+      senderId: String(formData.get('senderId') ?? ''),
+      body: String(formData.get('body') ?? ''),
+      recipients,
+      campaignName: String(formData.get('campaignName') ?? '') || undefined,
+      scheduleAt: scheduleAt || undefined,
+      recurrence: String(formData.get('recurrence') ?? 'none'),
+      classification: String(formData.get('classification') ?? 'transactional'),
+    }),
+  });
+  if (!response.ok) return { error: await errorMessage(response, 'The message was not accepted.') };
+  revalidatePath('/campaigns');
+  revalidatePath('/wallet');
+  revalidatePath('/dashboard');
+  redirect('/campaigns');
+}
+
+export async function topUpAction(_state: FormState, formData: FormData): Promise<FormState> {
+  const ghs = String(formData.get('amount') ?? '').replace(/,/g, '');
+  const pesewas = Math.round(Number(ghs) * 100);
+  if (!Number.isFinite(pesewas) || pesewas < 100) return { error: 'Enter at least GHS 1.00.' };
+  const response = await api('/api/v1/wallet/topups', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': crypto.randomUUID() },
+    body: JSON.stringify({
+      amountPesewas: pesewas,
+      provider: String(formData.get('provider') ?? 'mock'),
+      email: String(formData.get('email') ?? ''),
+    }),
+  });
+  if (!response.ok) return { error: await errorMessage(response, 'The top-up did not start.') };
+  const started = (await response.json()) as {
+    reference: string;
+    sandbox: boolean;
+    checkoutUrl: string | null;
+  };
+  if (started.sandbox) {
+    const done = await api('/api/v1/wallet/topups/mock-complete', {
+      method: 'POST',
+      body: JSON.stringify({ reference: started.reference }),
+    });
+    if (!done.ok)
+      return { error: await errorMessage(done, 'The sandbox payment did not complete.') };
+    revalidatePath('/wallet');
+    redirect('/wallet');
+  }
+  if (started.checkoutUrl) redirect(started.checkoutUrl);
+  return { error: 'The provider did not return a checkout page.' };
+}
+
+export async function requestSenderAction(
+  _state: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const file = formData.get('document');
+  let documentBase64: string | undefined;
+  let documentName: string | undefined;
+  if (file instanceof File && file.size > 0) {
+    documentName = file.name;
+    documentBase64 = Buffer.from(await file.arrayBuffer()).toString('base64');
+  }
+  const response = await api('/api/v1/sender-ids', {
+    method: 'POST',
+    body: JSON.stringify({
+      value: String(formData.get('value') ?? ''),
+      purpose: String(formData.get('purpose') ?? ''),
+      documentName,
+      documentBase64,
+    }),
+  });
+  if (!response.ok)
+    return { error: await errorMessage(response, 'The sender ID was not submitted.') };
+  revalidatePath('/sender-ids');
+  redirect('/sender-ids');
+}
+
+export async function transferCreditAction(
+  _state: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const pesewas = Math.round(Number(String(formData.get('amount') ?? '')) * 100);
+  const response = await api('/api/v1/reseller/transfers', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': crypto.randomUUID() },
+    body: JSON.stringify({
+      childTenantId: String(formData.get('childTenantId') ?? ''),
+      amountPesewas: pesewas,
+      reason: String(formData.get('reason') ?? ''),
+    }),
+  });
+  if (!response.ok) return { error: await errorMessage(response, 'The transfer did not post.') };
+  revalidatePath('/reseller/transfers');
+  revalidatePath('/wallet');
+  redirect('/reseller/transfers');
+}
+
 export async function updateOrganisationAction(
   _state: FormState,
   formData: FormData,

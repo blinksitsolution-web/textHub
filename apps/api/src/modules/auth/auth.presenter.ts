@@ -7,6 +7,8 @@ export interface PublicUser {
   fullName: string;
   phoneE164: string | null;
   status: string;
+  emailVerifiedAt: string | null;
+  mfaEnabled: boolean;
 }
 
 export interface PublicMembership {
@@ -27,6 +29,8 @@ export function toPublicUser(user: {
   fullName: string;
   phoneE164: string | null;
   status: string;
+  emailVerifiedAt?: Date | null;
+  mfaEnabled?: boolean;
 }): PublicUser {
   return {
     id: user.id,
@@ -34,6 +38,8 @@ export function toPublicUser(user: {
     fullName: user.fullName,
     phoneE164: user.phoneE164,
     status: user.status,
+    emailVerifiedAt: user.emailVerifiedAt ? user.emailVerifiedAt.toISOString() : null,
+    mfaEnabled: user.mfaEnabled ?? false,
   };
 }
 

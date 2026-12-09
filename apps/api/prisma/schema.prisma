@@ -52,6 +52,61 @@ enum LedgerAccountType {
   provider_payable
   platform_revenue
   platform_suspense
+  platform_cogs
+}
+
+enum GhanaNetwork {
+  mtn
+  telecel
+  airteltigo
+  unknown
+}
+
+enum SmsEncoding {
+  gsm7
+  ucs2
+}
+
+enum PaymentProvider {
+  mock
+  paystack
+  hubtel
+}
+
+enum PaymentStatus {
+  pending
+  succeeded
+  failed
+}
+
+enum MessageStatus {
+  queued
+  accepted
+  delivered
+  undelivered
+  rejected
+  unknown
+}
+
+enum CampaignStatus {
+  draft
+  scheduled
+  running
+  completed
+  cancelled
+  failed
+}
+
+enum SenderIdStatus {
+  pending
+  approved
+  rejected
+}
+
+enum AdjustmentStatus {
+  pending
+  posted
+  rejected
 }
 
 enum LedgerDirection {
@@ -77,8 +132,9 @@ model User {
   fullName        String     @map("full_name")
   phoneE164       String?    @map("phone_e164")
   status          UserStatus @default(active)
-  emailVerifiedAt DateTime?  @map("email_verified_at")
+  emailVerifiedAt DateTime?  @map("email_verified_at") @db.Timestamptz(6)
   mfaEnabled      Boolean    @default(false) @map("mfa_enabled")
+  totpSecret      String?    @map("totp_secret")
   createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -87,6 +143,9 @@ model User {
   auditLogs        AuditLog[]       @relation("AuditActor")
   tenantsCreated   Tenant[]         @relation("TenantCreatedBy")
   tenantsApproved  Tenant[]         @relation("TenantApprovedBy")
+  emailTokens      EmailToken[]
+  notificationPrefs NotificationPreference[]
+  apiKeysCreated   ApiKey[]
 
   @@map("users")
 }
@@ -101,6 +160,7 @@ model Tenant {
   status           TenantStatus @default(pending)
   countryCode      String       @default("GH") @map("country_code")
   timezone         String       @default("Africa/Accra")
+  pricePlanId      String?      @map("price_plan_id") @db.Uuid
   createdByUserId  String?      @map("created_by_user_id") @db.Uuid
   approvedAt       DateTime?    @map("approved_at") @db.Timestamptz(6)
   approvedByUserId String?      @map("approved_by_user_id") @db.Uuid
@@ -113,12 +173,29 @@ model Tenant {
   children    Tenant[] @relation("TenantHierarchy")
   createdBy   User?    @relation("TenantCreatedBy", fields: [createdByUserId], references: [id])
   approvedBy  User?    @relation("TenantApprovedBy", fields: [approvedByUserId], references: [id])
+  pricePlan   PricePlan? @relation(fields: [pricePlanId], references: [id])
   memberships Membership[]
   wallet      Wallet?
   auditTargets AuditLog[] @relation("AuditTarget")
+  branding    TenantBranding?
+  contacts    Contact[]
+  groups      ContactGroup[]
+  templates   MessageTemplate[]
+  campaigns   Campaign[]
+  messages    Message[]
+  senderIds   SenderId[]
+  payments    Payment[]
+  invoices    Invoice[]
+  apiKeys     ApiKey[]
+  webhooks    WebhookEndpoint[]
+  suppressions Suppression[]
+  inbound     InboundMessage[]
+  notifications Notification[]
+  ownedPlans  PricePlan[] @relation("PlanOwner")
 
   @@index([parentId])
   @@index([type, status])
+  @@index([pricePlanId])
   @@map("tenants")
 }
 
@@ -188,6 +265,8 @@ model Wallet {
   status                  String   @default("active")
   availableBalancePesewas BigInt   @default(0) @map("available_balance_pesewas")
   reservedBalancePesewas  BigInt   @default(0) @map("reserved_balance_pesewas")
+  lowBalancePesewas       BigInt   @default(2000) @map("low_balance_pesewas")
+  alertArmed              Boolean  @default(true) @map("alert_armed")
   createdAt               DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt               DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -291,4 +370,456 @@ model IdempotencyKey {
 
   @@unique([tenantId, scope, key])
   @@map("idempotency_keys")
+}
+
+model PricePlan {
+  id            String   @id @default(uuid()) @db.Uuid
+  ownerTenantId String?  @map("owner_tenant_id") @db.Uuid
+  name          String
+  currency      String   @default("GHS") @db.Char(3)
+  isDefault     Boolean  @default(false) @map("is_default")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  owner   Tenant?     @relation("PlanOwner", fields: [ownerTenantId], references: [id])
+  rates   PriceRate[]
+  tenants Tenant[]
+
+  @@index([ownerTenantId])
+  @@map("price_plans")
+}
+
+model PriceRate {
+  id                 String       @id @default(uuid()) @db.Uuid
+  planId             String       @map("plan_id") @db.Uuid
+  network            GhanaNetwork
+  encoding           SmsEncoding
+  pesewasPerSegment  BigInt       @map("pesewas_per_segment")
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  plan PricePlan @relation(fields: [planId], references: [id])
+
+  @@unique([planId, network, encoding])
+  @@map("price_rates")
+}
+
+model ProviderRate {
+  id                String       @id @default(uuid()) @db.Uuid
+  providerCode      ProviderCode @map("provider_code")
+  network           GhanaNetwork
+  encoding          SmsEncoding
+  pesewasPerSegment BigInt       @map("pesewas_per_segment")
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([providerCode, network, encoding])
+  @@map("provider_rates")
+}
+
+model ProviderRoute {
+  id               String        @id @default(uuid()) @db.Uuid
+  tenantId         String?       @unique @map("tenant_id") @db.Uuid
+  primaryProvider  ProviderCode  @map("primary_provider")
+  fallbackProvider ProviderCode? @map("fallback_provider")
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("provider_routes")
+}
+
+model Payment {
+  id               String          @id @default(uuid()) @db.Uuid
+  tenantId         String          @map("tenant_id") @db.Uuid
+  provider         PaymentProvider
+  status           PaymentStatus   @default(pending)
+  amountPesewas    BigInt          @map("amount_pesewas")
+  currency         String          @default("GHS") @db.Char(3)
+  reference        String          @unique
+  providerRef      String?         @map("provider_ref")
+  checkoutUrl      String?         @map("checkout_url")
+  email            String
+  idempotencyKey   String          @unique @map("idempotency_key")
+  raw              Json            @default("{}")
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  paidAt           DateTime?       @map("paid_at") @db.Timestamptz(6)
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id])
+  invoices Invoice[]
+
+  @@index([tenantId, createdAt])
+  @@map("payments")
+}
+
+model Invoice {
+  id                  String   @id @default(uuid()) @db.Uuid
+  tenantId            String   @map("tenant_id") @db.Uuid
+  number              String   @unique
+  kind                String
+  amountPesewas       BigInt   @map("amount_pesewas")
+  currency            String   @default("GHS") @db.Char(3)
+  description         String
+  paymentId           String?  @map("payment_id") @db.Uuid
+  ledgerTransactionId String?  @map("ledger_transaction_id")
+  issuedAt            DateTime @default(now()) @map("issued_at") @db.Timestamptz(6)
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id])
+  payment Payment? @relation(fields: [paymentId], references: [id])
+
+  @@index([tenantId, issuedAt])
+  @@map("invoices")
+}
+
+model WalletAdjustment {
+  id              String           @id @default(uuid()) @db.Uuid
+  tenantId        String           @map("tenant_id") @db.Uuid
+  direction       LedgerDirection
+  amountPesewas   BigInt           @map("amount_pesewas")
+  reason          String
+  status          AdjustmentStatus @default(pending)
+  requestedById   String           @map("requested_by_id") @db.Uuid
+  approvedById    String?          @map("approved_by_id") @db.Uuid
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  postedAt        DateTime?        @map("posted_at") @db.Timestamptz(6)
+
+  @@index([tenantId, createdAt])
+  @@map("wallet_adjustments")
+}
+
+model Contact {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  phoneE164 String   @map("phone_e164")
+  name      String   @default("")
+  fields    Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant  Tenant               @relation(fields: [tenantId], references: [id])
+  members ContactGroupMember[]
+
+  @@unique([tenantId, phoneE164])
+  @@index([tenantId])
+  @@map("contacts")
+}
+
+model ContactGroup {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  name      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant  Tenant               @relation(fields: [tenantId], references: [id])
+  members ContactGroupMember[]
+
+  @@unique([tenantId, name])
+  @@map("contact_groups")
+}
+
+model ContactGroupMember {
+  groupId   String @map("group_id") @db.Uuid
+  contactId String @map("contact_id") @db.Uuid
+
+  group   ContactGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  contact Contact      @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, contactId])
+  @@map("contact_group_members")
+}
+
+model MessageTemplate {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  name      String
+  body      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, name])
+  @@map("message_templates")
+}
+
+model SenderId {
+  id           String         @id @default(uuid()) @db.Uuid
+  tenantId     String         @map("tenant_id") @db.Uuid
+  value        String
+  purpose      String
+  status       SenderIdStatus @default(pending)
+  documentName  String?        @map("document_name")
+  documentSha   String?        @map("document_sha")
+  documentBytes Bytes?         @map("document_bytes")
+  reviewNote   String?        @map("review_note")
+  reviewedById String?        @map("reviewed_by_id") @db.Uuid
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, value])
+  @@index([status])
+  @@map("sender_ids")
+}
+
+model Campaign {
+  id              String         @id @default(uuid()) @db.Uuid
+  tenantId        String         @map("tenant_id") @db.Uuid
+  name            String
+  body            String
+  senderId        String         @map("sender_id")
+  status          CampaignStatus @default(draft)
+  classification  String         @default("transactional")
+  scheduleAt      DateTime?      @map("schedule_at") @db.Timestamptz(6)
+  recurrence      String         @default("none")
+  recipientCount  Int            @default(0) @map("recipient_count")
+  audience        Json           @default("[]")
+  createdByUserId String?        @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id])
+  messages Message[]
+
+  @@index([tenantId, createdAt])
+  @@index([status, scheduleAt])
+  @@map("campaigns")
+}
+
+model Message {
+  id                    String        @id @default(uuid()) @db.Uuid
+  tenantId              String        @map("tenant_id") @db.Uuid
+  campaignId            String?       @map("campaign_id") @db.Uuid
+  toE164                String        @map("to_e164")
+  body                  String
+  senderId              String        @map("sender_id")
+  encoding              SmsEncoding
+  segments              Int
+  network               GhanaNetwork
+  status                MessageStatus @default(queued)
+  retailPesewas         BigInt        @map("retail_pesewas")
+  wholesalePesewas      BigInt        @map("wholesale_pesewas")
+  resellerMarginPesewas BigInt        @default(0) @map("reseller_margin_pesewas")
+  providerCode          ProviderCode? @map("provider_code")
+  routeReason           String?       @map("route_reason")
+  ambiguous             Boolean       @default(false)
+  clientReference       String?       @map("client_reference")
+  createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant   Tenant            @relation(fields: [tenantId], references: [id])
+  campaign Campaign?         @relation(fields: [campaignId], references: [id])
+  attempts ProviderAttempt[]
+
+  @@index([tenantId, createdAt])
+  @@index([status])
+  @@index([toE164])
+  @@map("messages")
+}
+
+model ProviderAttempt {
+  id                String        @id @default(uuid()) @db.Uuid
+  messageId         String        @map("message_id") @db.Uuid
+  providerCode      ProviderCode  @map("provider_code")
+  outcome           String
+  providerMessageId String?       @map("provider_message_id")
+  rawStatus         String?       @map("raw_status")
+  errorCode         String?       @map("error_code")
+  ambiguous         Boolean       @default(false)
+  mode              String        @default("live")
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  message Message @relation(fields: [messageId], references: [id])
+
+  @@index([providerMessageId])
+  @@index([messageId])
+  @@map("provider_attempts")
+}
+
+model InboundMessage {
+  id           String       @id @default(uuid()) @db.Uuid
+  tenantId     String       @map("tenant_id") @db.Uuid
+  fromE164     String       @map("from_e164")
+  toSender     String       @map("to_sender")
+  body         String
+  providerCode ProviderCode @map("provider_code")
+  optedOut     Boolean      @default(false) @map("opted_out")
+  receivedAt   DateTime     @default(now()) @map("received_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, receivedAt])
+  @@map("inbound_messages")
+}
+
+model Suppression {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  phoneE164 String   @map("phone_e164")
+  reason    String
+  source    String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, phoneE164])
+  @@map("suppressions")
+}
+
+model ApiKey {
+  id           String    @id @default(uuid()) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  createdById  String    @map("created_by_id") @db.Uuid
+  name         String
+  prefix       String
+  keyHash      String    @unique @map("key_hash")
+  scopes       String[]  @default([])
+  ipAllowList  String[]  @default([]) @map("ip_allow_list")
+  lastUsedAt   DateTime? @map("last_used_at") @db.Timestamptz(6)
+  expiresAt    DateTime? @map("expires_at") @db.Timestamptz(6)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id])
+  createdBy User   @relation(fields: [createdById], references: [id])
+
+  @@index([tenantId])
+  @@index([prefix])
+  @@map("api_keys")
+}
+
+model WebhookEndpoint {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  url       String
+  secret    String
+  events    String[] @default([])
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant     Tenant            @relation(fields: [tenantId], references: [id])
+  deliveries WebhookDelivery[]
+
+  @@index([tenantId])
+  @@map("webhook_endpoints")
+}
+
+model WebhookDelivery {
+  id             String    @id @default(uuid()) @db.Uuid
+  endpointId     String    @map("endpoint_id") @db.Uuid
+  eventType      String    @map("event_type")
+  payload        Json
+  status         String    @default("pending")
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime  @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  lastStatusCode Int?      @map("last_status_code")
+  lastError      String?   @map("last_error")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  endpoint WebhookEndpoint @relation(fields: [endpointId], references: [id])
+
+  @@index([status, nextAttemptAt])
+  @@map("webhook_deliveries")
+}
+
+model OtpChallenge {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  phoneE164  String    @map("phone_e164")
+  codeHash   String    @map("code_hash")
+  purpose    String    @default("login")
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  attempts   Int       @default(0)
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([tenantId, phoneE164])
+  @@map("otp_challenges")
+}
+
+model EmailToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  purpose   String
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, purpose])
+  @@map("email_tokens")
+}
+
+model EmailMessage {
+  id        String   @id @default(uuid()) @db.Uuid
+  toEmail   String   @map("to_email")
+  subject   String
+  body      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([toEmail, createdAt])
+  @@map("email_messages")
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  kind      String
+  title     String
+  body      String
+  readAt    DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, createdAt])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  id         String  @id @default(uuid()) @db.Uuid
+  userId     String  @map("user_id") @db.Uuid
+  tenantId   String  @map("tenant_id") @db.Uuid
+  lowBalance Boolean @default(true) @map("low_balance")
+  delivery   Boolean @default(true)
+  security   Boolean @default(true)
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([userId, tenantId])
+  @@map("notification_preferences")
+}
+
+model TenantBranding {
+  tenantId     String  @id @map("tenant_id") @db.Uuid
+  displayName  String? @map("display_name")
+  logoUrl      String? @map("logo_url")
+  primaryColor String  @default("#102033") @map("primary_color")
+  customDomain String? @map("custom_domain")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@map("tenant_branding")
+}
+
+model SystemSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("system_settings")
+}
+
+model CreditTransfer {
+  id               String   @id @default(uuid()) @db.Uuid
+  resellerTenantId String   @map("reseller_tenant_id") @db.Uuid
+  childTenantId    String   @map("child_tenant_id") @db.Uuid
+  amountPesewas    BigInt   @map("amount_pesewas")
+  reason           String
+  actorUserId      String   @map("actor_user_id") @db.Uuid
+  idempotencyKey   String   @unique @map("idempotency_key")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([resellerTenantId, createdAt])
+  @@map("credit_transfers")
 }

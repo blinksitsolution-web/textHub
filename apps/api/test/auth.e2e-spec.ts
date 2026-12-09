@@ -50,7 +50,10 @@ describe('auth', () => {
     expect(accounts).toBe(2);
     const providers = await prisma.providerAccount.findMany({ orderBy: { providerCode: 'asc' } });
     expect(providers.map((provider) => provider.providerCode)).toEqual(['hubtel', 'advest']);
-    expect(providers.every((provider) => provider.status === 'not_configured')).toBe(true);
+    expect(providers.find((provider) => provider.providerCode === 'hubtel')?.status).toBe('mock');
+    expect(providers.find((provider) => provider.providerCode === 'advest')?.status).toBe(
+      'not_configured',
+    );
   });
 
   it('registers a direct customer, hashes the password, and writes an outbox event', async () => {

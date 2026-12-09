@@ -8,12 +8,15 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
+import { createHash } from 'crypto';
 import {
   permissionsForRole,
   type MembershipRole,
+  type Permission,
   type TenantStatus,
   type TenantType,
 } from '@texthub/shared';
+import { Permissions } from '@texthub/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthedRequest } from './current-auth.decorator';
 import { IS_PUBLIC } from './public.decorator';
@@ -36,6 +39,7 @@ export class JwtAuthGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<AuthedRequest>();
     const token = this.extractToken(request);
     if (!token) throw new UnauthorizedException('Authentication is required.');
+    if (token.startsWith('thub_')) return this.activateApiKey(request, token);
 
     let payload: { sub?: string };
     try {
@@ -87,6 +91,48 @@ export class JwtAuthGuard implements CanActivate {
     return true;
   }
 
+  private async activateApiKey(request: AuthedRequest, token: string): Promise<boolean> {
+    const key = await this.prisma.apiKey.findUnique({
+      where: { keyHash: createHash('sha256').update(token).digest('hex') },
+      include: { tenant: true, createdBy: true },
+    });
+    if (!key || key.revokedAt || (key.expiresAt && key.expiresAt.getTime() < Date.now())) {
+      throw new UnauthorizedException('Authentication is required.');
+    }
+    if (key.createdBy.status !== 'active' || key.tenant.status !== 'active') {
+      throw new ForbiddenException('This organisation is suspended.');
+    }
+    const ip = request.ip ?? '';
+    if (key.ipAllowList.length > 0 && !key.ipAllowList.includes(ip)) {
+      throw new ForbiddenException('This API key is not allowed from this address.');
+    }
+    const header = request.header('x-tenant-id')?.trim();
+    if (header && header !== key.tenantId) {
+      throw new ForbiddenException('You do not have access to this organisation.');
+    }
+    request.auth = {
+      user: {
+        id: key.createdBy.id,
+        email: key.createdBy.email,
+        fullName: key.createdBy.fullName,
+        status: key.createdBy.status,
+      },
+      tenant: {
+        id: key.tenant.id,
+        name: key.tenant.name,
+        slug: key.tenant.slug,
+        type: key.tenant.type as TenantType,
+        status: key.tenant.status as TenantStatus,
+        parentId: key.tenant.parentId,
+        suspensionReason: key.tenant.suspensionReason,
+      },
+      membership: { id: key.id, role: 'developer' },
+      permissions: permissionsForApiKey(key.scopes),
+    };
+    await this.prisma.apiKey.update({ where: { id: key.id }, data: { lastUsedAt: new Date() } });
+    return true;
+  }
+
   private extractToken(request: AuthedRequest): string | undefined {
     const header = request.headers.authorization;
     if (typeof header === 'string' && header.startsWith('Bearer ')) {
@@ -95,4 +141,15 @@ export class JwtAuthGuard implements CanActivate {
     const cookie = request.cookies?.texthub_access;
     return typeof cookie === 'string' && cookie.length > 0 ? cookie : undefined;
   }
+}
+
+function permissionsForApiKey(scopes: string[]): Permission[] {
+  const granted = new Set<Permission>();
+  if (scopes.includes('send') || scopes.includes('otp')) granted.add(Permissions.MessagesSend);
+  if (scopes.includes('balance')) granted.add(Permissions.WalletRead);
+  if (scopes.includes('status')) {
+    granted.add(Permissions.ReportsRead);
+    granted.add(Permissions.CampaignsRead);
+  }
+  return [...granted];
 }

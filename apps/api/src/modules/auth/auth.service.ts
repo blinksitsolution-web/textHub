@@ -14,6 +14,14 @@ import { provisionTenantFinancials } from '../../database/financials';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import type { LoginDto, RegisterDto } from './dto';
+import {
+  beginMfa,
+  checkTotp,
+  consumeEmailToken,
+  disableMfa,
+  enableMfa,
+  issueEmailToken,
+} from '../../domain/identity';
 import { pickDefaultTenantId, toPublicMembership, toPublicUser } from './auth.presenter';
 import { TokenService } from './token.service';
 
@@ -84,6 +92,7 @@ export class AuthService {
         return { user, membership };
       });
 
+      await issueEmailToken(this.prisma, created.user.id, created.user.email, 'verify');
       const issued = await this.tokens.issue(created.user.id, meta);
       const memberships = [toPublicMembership(created.membership)];
       return {
@@ -124,6 +133,12 @@ export class AuthService {
         ...meta,
       });
       throw new UnauthorizedException('Invalid email or password');
+    }
+
+    try {
+      checkTotp(user.totpSecret, user.mfaEnabled, dto.totp);
+    } catch {
+      throw new UnauthorizedException('Authenticator code required.');
     }
 
     const issued = await this.tokens.issue(user.id, meta);
@@ -174,6 +189,73 @@ export class AuthService {
       permissions: permissionsForRole(active.role, active.tenantType),
       memberships,
     };
+  }
+
+  async forgotPassword(email: string): Promise<{ ok: true }> {
+    const user = await this.prisma.user.findUnique({ where: { email: email.toLowerCase() } });
+    if (user && user.status === 'active') {
+      await issueEmailToken(this.prisma, user.id, user.email, 'reset');
+    }
+    return { ok: true };
+  }
+
+  async resetPassword(token: string, password: string): Promise<{ ok: true }> {
+    const consumed = await consumeEmailToken(this.prisma, token, 'reset');
+    if (!consumed) throw new BadRequestException('This reset link is invalid or expired.');
+    await this.prisma.user.update({
+      where: { id: consumed.userId },
+      data: { passwordHash: await argon2.hash(password, { type: argon2.argon2id }) },
+    });
+    await this.prisma.refreshToken.updateMany({
+      where: { userId: consumed.userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    return { ok: true };
+  }
+
+  async verifyEmail(token: string): Promise<{ ok: true }> {
+    const consumed = await consumeEmailToken(this.prisma, token, 'verify');
+    if (!consumed) throw new BadRequestException('This verification link is invalid or expired.');
+    return { ok: true };
+  }
+
+  async resendVerification(userId: string): Promise<{ ok: true }> {
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    if (user.emailVerifiedAt) return { ok: true };
+    await issueEmailToken(this.prisma, user.id, user.email, 'verify');
+    return { ok: true };
+  }
+
+  async setupMfa(userId: string, email: string) {
+    try {
+      return await beginMfa(this.prisma, userId, email);
+    } catch (error) {
+      throw new BadRequestException(
+        error instanceof Error ? error.message : 'Could not start two-factor setup.',
+      );
+    }
+  }
+
+  async enableMfa(userId: string, code: string) {
+    try {
+      await enableMfa(this.prisma, userId, code);
+    } catch (error) {
+      throw new BadRequestException(
+        error instanceof Error ? error.message : 'Could not enable two-factor.',
+      );
+    }
+    return { mfaEnabled: true };
+  }
+
+  async disableMfa(userId: string, code: string) {
+    try {
+      await disableMfa(this.prisma, userId, code);
+    } catch (error) {
+      throw new BadRequestException(
+        error instanceof Error ? error.message : 'Could not disable two-factor.',
+      );
+    }
+    return { mfaEnabled: false };
   }
 
   private parsePhone(phone?: string): string | null {
