@@ -8,7 +8,7 @@
     "node": ">=24.9"
   },
   "scripts": {
-    "dev": "pnpm --filter @texthub/shared build && dotenv -e .env -- concurrently -n api,worker,web -c blue,magenta,green \"pnpm --filter @texthub/api dev\" \"pnpm --filter @texthub/api worker\" \"pnpm --filter @texthub/web dev\"",
+    "dev": "pnpm --filter @texthub/shared build && dotenv run -f .env -- concurrently -n api,worker,web -c blue,magenta,green \"pnpm --filter @texthub/api dev\" \"pnpm --filter @texthub/api worker\" \"pnpm --filter @texthub/web dev\"",
     "build": "pnpm --filter @texthub/shared build && pnpm --filter @texthub/api build && pnpm --filter @texthub/web build",
     "lint": "pnpm -r --if-present lint && prettier --check .",
     "format": "prettier --write .",
@@ -20,7 +20,7 @@
   },
   "devDependencies": {
     "concurrently": "^10.1.0",
-    "dotenv-cli": "^11.1.0",
+    "dotenv": "^18.0.10",
     "prettier": "^3.10.2"
   }
 }

@@ -43,7 +43,7 @@ services:
       COOKIE_SECURE: 'false'
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@blinksit.local}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-ChangeMe-Admin-1}
-      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Platform Admin}
+      SEED_ADMIN_NAME: "${SEED_ADMIN_NAME:-Platform Admin}"
     ports:
       - '4000:4000'
     depends_on:
