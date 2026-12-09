@@ -67,6 +67,18 @@ pnpm dev
 
 A machine without Docker is covered in [docs/run-without-docker.md](docs/run-without-docker.md), including a public HTTPS tunnel in front of the web app.
 
+## Portals
+
+Each role signs in on its own page. The API rejects an account that uses the wrong one and returns the correct link.
+
+| Portal                                          | URL               |
+| ----------------------------------------------- | ----------------- |
+| Operator (Blinks IT Solution)                   | `/admin/login`    |
+| Customer, including a reseller’s child accounts | `/login`          |
+| Reseller                                        | `/reseller/login` |
+
+The home page links to all three. A child customer who opens `/login?reseller=northstar-agency` sees Northstar’s white-label name and colour.
+
 ## What the app does
 
 Customers send and schedule SMS, keep contacts, request sender IDs, and pay from a GHS wallet. Resellers fund child accounts and set their prices. Blinks administrators approve tenants and sender IDs and read platform margin. Without live credentials the Hubtel adapter and checkout run in sandbox mode. The feature list is [docs/feature-matrix.md](docs/feature-matrix.md). Credentials for a real launch are [docs/go-live-credentials.md](docs/go-live-credentials.md). A child customer is also seeded: `efua@kejetia-shop.test` / `Shop-Pass-1`.

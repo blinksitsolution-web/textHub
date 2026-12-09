@@ -7,6 +7,7 @@ import { api, apiBase, cookieOptions } from './api';
 
 export interface FormState {
   error: string;
+  portalPath?: string;
 }
 
 async function errorMessage(response: Response, fallback: string): Promise<string> {
@@ -35,14 +36,23 @@ function storeSession(
 }
 
 export async function loginAction(_state: FormState, formData: FormData): Promise<FormState> {
+  const portal = String(formData.get('portal') ?? 'customer');
   const response = await fetch(`${apiBase()}/api/v1/auth/login`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       email: String(formData.get('email') ?? ''),
       password: String(formData.get('password') ?? ''),
+      portal,
     }),
   });
+  if (response.status === 403) {
+    const body = (await response.json()) as { message?: string; portalPath?: string };
+    return {
+      error: body.message ?? 'This account uses a different portal.',
+      portalPath: body.portalPath,
+    };
+  }
   if (!response.ok) return { error: 'The email or password is not correct.' };
   const data = await response.json();
   const jar = await cookies();
@@ -50,7 +60,7 @@ export async function loginAction(_state: FormState, formData: FormData): Promis
   const membership = data.memberships?.find(
     (item: { tenantId: string; tenantType: string }) => item.tenantId === data.defaultTenantId,
   );
-  redirect(membership?.tenantType === 'platform' ? '/admin/tenants' : '/dashboard');
+  redirect(membership?.tenantType === 'platform' ? '/admin' : '/dashboard');
 }
 
 export async function registerAction(_state: FormState, formData: FormData): Promise<FormState> {

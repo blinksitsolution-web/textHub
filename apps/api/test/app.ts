@@ -39,10 +39,15 @@ export async function resetDatabase(prisma: PrismaClient): Promise<void> {
 export const adminEmail = 'admin@blinksit.local';
 export const adminPassword = 'ChangeMe-Admin-1';
 
-export async function login(app: INestApplication, email: string, password: string) {
+export async function login(
+  app: INestApplication,
+  email: string,
+  password: string,
+  portal: 'platform' | 'customer' | 'reseller' = email === adminEmail ? 'platform' : 'customer',
+) {
   const response = await request(app.getHttpServer())
     .post('/api/v1/auth/login')
-    .send({ email, password });
+    .send({ email, password, portal });
   expect(response.status).toBe(200);
   return response.body as {
     accessToken: string;

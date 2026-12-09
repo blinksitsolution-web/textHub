@@ -19,6 +19,8 @@ export interface WalletEffect {
   tenantId: string;
   availableDelta: bigint;
   reservedDelta: bigint;
+  /** Lowest allowed available balance after this posting. Zero for prepaid wallets. */
+  availableFloor?: bigint;
 }
 
 export interface PostLedgerInput {
@@ -105,10 +107,13 @@ async function applyLedger(tx: Prisma.TransactionClient, input: PostLedgerInput)
   });
 
   for (const effect of input.wallets ?? []) {
+    const floor = effect.availableFloor ?? 0n;
     const updated = await tx.wallet.updateMany({
       where: {
         tenantId: effect.tenantId,
-        availableBalancePesewas: { gte: effect.availableDelta < 0n ? -effect.availableDelta : 0n },
+        availableBalancePesewas: {
+          gte: effect.availableDelta < 0n ? floor - effect.availableDelta : 0n,
+        },
         reservedBalancePesewas: { gte: effect.reservedDelta < 0n ? -effect.reservedDelta : 0n },
       },
       data: {

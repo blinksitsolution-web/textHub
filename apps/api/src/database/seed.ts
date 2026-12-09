@@ -410,6 +410,8 @@ async function seedCommerce(
       },
     });
   }
+
+  await seedOwnerDesk(prisma, ama.id, resellerId);
 }
 
 async function creditTenant(
@@ -469,6 +471,155 @@ async function defaultPlanId(prisma: PrismaClient): Promise<string> {
 async function namedPlanId(prisma: PrismaClient, name: string, ownerId: string): Promise<string> {
   const row = await prisma.pricePlan.findFirst({ where: { name, ownerTenantId: ownerId } });
   return row?.id ?? '00000000-0000-0000-0000-000000000002';
+}
+
+async function seedOwnerDesk(prisma: PrismaClient, amaId: string, resellerId: string) {
+  await prisma.tenantProfile.upsert({
+    where: { tenantId: amaId },
+    update: {},
+    create: {
+      tenantId: amaId,
+      kycStatus: 'verified',
+      registrationNumber: 'CS123456789',
+      accountManager: 'Ama Serwaa',
+      notes: 'Market trader. Verified registration on file.',
+      tpsLimit: 5,
+      dailyCap: 2000,
+    },
+  });
+  await prisma.tenantProfile.upsert({
+    where: { tenantId: resellerId },
+    update: {},
+    create: {
+      tenantId: resellerId,
+      kycStatus: 'submitted',
+      accountManager: 'Kojo Owusu',
+      notes: 'Reseller application includes a tax pin.',
+      postpaid: true,
+      creditLimitPesewas: 20_000n,
+    },
+  });
+  if ((await prisma.contentRule.count()) === 0) {
+    await prisma.contentRule.create({
+      data: { pattern: 'casino', action: 'block', note: 'Gambling copy is refused.' },
+    });
+  }
+  await prisma.platformBlacklist.upsert({
+    where: { phoneE164: '+233551110000' },
+    update: {},
+    create: { phoneE164: '+233551110000', reason: 'National DND sample' },
+  });
+  const prefixes = [
+    { prefix: '23324', network: 'mtn' as const, mcc: '620', mnc: '01' },
+    { prefix: '23320', network: 'telecel' as const, mcc: '620', mnc: '02' },
+    { prefix: '23327', network: 'airteltigo' as const, mcc: '620', mnc: '03' },
+  ];
+  for (const prefix of prefixes) {
+    await prisma.networkPrefix.upsert({
+      where: { prefix: prefix.prefix },
+      update: {},
+      create: prefix,
+    });
+  }
+  if ((await prisma.routingRule.count()) === 0) {
+    await prisma.routingRule.create({
+      data: {
+        name: 'Ghana MTN via Hubtel',
+        network: 'mtn',
+        primaryProvider: 'hubtel',
+        priority: 10,
+      },
+    });
+  }
+  await prisma.promotion.upsert({
+    where: { code: 'WELCOME100' },
+    update: {},
+    create: { code: 'WELCOME100', bonusPesewas: 1_000n, note: 'Demo bonus, not auto-applied.' },
+  });
+  if ((await prisma.supportTicket.count()) === 0) {
+    const ticket = await prisma.supportTicket.create({
+      data: { tenantId: amaId, subject: 'Sender ID still pending on Telecel', status: 'open' },
+    });
+    await prisma.ticketReply.create({
+      data: {
+        ticketId: ticket.id,
+        authorName: 'Ama Mensah',
+        body: 'ACCRAPRO is approved, but Telecel still shows pending.',
+        staff: false,
+      },
+    });
+  }
+  if ((await prisma.announcement.count()) === 0) {
+    await prisma.announcement.create({
+      data: {
+        title: 'Sandbox mode',
+        body: 'Hubtel sends stay in sandbox until SMS credentials are set.',
+        audience: 'all',
+      },
+    });
+  }
+  await prisma.noticeTemplate.upsert({
+    where: { key: 'verify-email' },
+    update: {},
+    create: {
+      key: 'verify-email',
+      channel: 'email',
+      subject: 'Verify your TextHub email',
+      body: 'Open {{link}}',
+    },
+  });
+  await prisma.featureFlag.upsert({
+    where: { key: 'moderate_marketing' },
+    update: {},
+    create: {
+      key: 'moderate_marketing',
+      enabled: true,
+      note: 'Marketing campaigns wait for an operator.',
+    },
+  });
+  await prisma.systemSetting.upsert({
+    where: { key: 'vat_percent' },
+    update: { value: 15 },
+    create: { key: 'vat_percent', value: 15 },
+  });
+  if ((await prisma.reportSchedule.count()) === 0) {
+    await prisma.reportSchedule.create({
+      data: {
+        name: 'Daily traffic',
+        cadence: 'daily',
+        recipient: 'admin@blinksit.local',
+        nextRunAt: new Date(Date.now() + 86_400_000),
+      },
+    });
+  }
+  const sender = await prisma.senderId.findFirst({ where: { tenantId: amaId, value: 'ACCRAPRO' } });
+  if (
+    sender &&
+    (await prisma.senderNetworkStatus.count({ where: { senderId: sender.id } })) === 0
+  ) {
+    await prisma.senderNetworkStatus.createMany({
+      data: [
+        { senderId: sender.id, network: 'mtn', status: 'registered' },
+        { senderId: sender.id, network: 'telecel', status: 'submitted' },
+        { senderId: sender.id, network: 'airteltigo', status: 'pending' },
+      ],
+    });
+  }
+  if ((await prisma.campaign.count({ where: { name: 'Easter promo review' } })) === 0) {
+    await prisma.campaign.create({
+      data: {
+        tenantId: amaId,
+        name: 'Easter promo review',
+        body: 'Easter prices start Saturday.',
+        senderId: 'ACCRAPRO',
+        status: 'draft',
+        moderation: 'pending',
+        classification: 'marketing',
+        recipientCount: 2,
+        audience: ['+233241234567', '+233201112233'],
+      },
+    });
+  }
 }
 
 async function globalRouteId(prisma: PrismaClient): Promise<string> {

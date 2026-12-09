@@ -7,18 +7,15 @@ import {
   normalizeGhanaPhone,
 } from '@texthub/shared';
 import type { Prisma, PrismaClient, ProviderCode } from '../generated/prisma/client';
+import { assertCanSend, filterPlatformBlacklist } from './controls';
 import { LedgerError, postLedger } from './ledger';
+import { SendError } from './messaging-errors';
 import { PriceError, rateRecipients, type RatedRecipient } from './pricing';
 import { canonicalFromHubtelStatus, mayFailover, sendViaProvider } from './sms-gateway';
 
 type Db = PrismaClient;
 
-export class SendError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'SendError';
-  }
-}
+export { SendError };
 
 export interface PreparedSend {
   accepted: RatedRecipient[];
@@ -117,9 +114,23 @@ export async function createAndDispatch(
     throw new SendError('Verify your email before sending SMS.');
   }
   const prepared = await prepareSend(db, input.tenantId, input);
+  const allowedPhones = new Set(
+    await filterPlatformBlacklist(
+      db,
+      prepared.accepted.map((row) => row.phoneE164),
+    ),
+  );
+  const blocked = prepared.accepted
+    .map((row) => row.phoneE164)
+    .filter((phone) => !allowedPhones.has(phone));
+  prepared.suppressed.push(...blocked);
+  prepared.accepted = prepared.accepted.filter((row) => allowedPhones.has(row.phoneE164));
   if (prepared.accepted.length === 0) {
     throw new SendError('No valid Ghana recipients remain after cleaning and opt-out checks.');
   }
+  const screen = await assertCanSend(db, input.tenantId, input.body, prepared.accepted.length);
+  const classification = input.classification ?? 'transactional';
+  const needsReview = classification === 'marketing' && screen.moderation === 'pending';
   const recurrence = input.recurrence ?? 'none';
   const scheduled = Boolean(input.scheduleAt && input.scheduleAt.getTime() > Date.now() + 5_000);
   const campaign = await db.campaign.create({
@@ -128,8 +139,9 @@ export async function createAndDispatch(
       name: input.campaignName?.trim() || 'Quick send',
       body: input.body,
       senderId: input.senderId,
-      status: scheduled ? 'scheduled' : 'running',
-      classification: input.classification ?? 'transactional',
+      status: needsReview ? 'draft' : scheduled ? 'scheduled' : 'running',
+      moderation: needsReview ? 'pending' : 'approved',
+      classification,
       scheduleAt: input.scheduleAt ?? null,
       recurrence,
       recipientCount: prepared.accepted.length,
@@ -137,12 +149,26 @@ export async function createAndDispatch(
       createdByUserId: input.actorUserId,
     },
   });
-  if (scheduled) {
-    return { campaignId: campaign.id, messageIds: [], prepared, scheduled: true };
+  if (scheduled || needsReview) {
+    return {
+      campaignId: campaign.id,
+      messageIds: [],
+      prepared,
+      scheduled: scheduled || needsReview,
+    };
   }
-  const messageIds = await reserveAndCreate(db, campaign.id, input, prepared.accepted);
-  for (const messageId of messageIds) {
-    await dispatchMessage(db, messageId);
+  const messageIds = await reserveAndCreate(
+    db,
+    campaign.id,
+    input,
+    prepared.accepted,
+    screen.hold ? 'held' : 'queued',
+    screen.availableFloor,
+  );
+  if (!screen.hold) {
+    for (const messageId of messageIds) {
+      await dispatchMessage(db, messageId);
+    }
   }
   await refreshCampaign(db, campaign.id);
   return { campaignId: campaign.id, messageIds, prepared, scheduled: false };
@@ -153,6 +179,8 @@ async function reserveAndCreate(
   campaignId: string,
   input: { tenantId: string; actorUserId: string; senderId: string; clientReference?: string },
   rows: RatedRecipient[],
+  status: 'queued' | 'held' = 'queued',
+  availableFloor = 0n,
 ): Promise<string[]> {
   const batchId = randomUUID();
   const total = rows.reduce((sum, row) => sum + row.retailPesewas, 0n);
@@ -176,7 +204,14 @@ async function reserveAndCreate(
           amountPesewas: total,
         },
       ],
-      wallets: [{ tenantId: input.tenantId, availableDelta: -total, reservedDelta: total }],
+      wallets: [
+        {
+          tenantId: input.tenantId,
+          availableDelta: -total,
+          reservedDelta: total,
+          availableFloor,
+        },
+      ],
     });
     const ids: string[] = [];
     for (const row of rows) {
@@ -190,7 +225,7 @@ async function reserveAndCreate(
           encoding: row.encoding,
           segments: row.segments,
           network: row.network,
-          status: 'queued',
+          status,
           retailPesewas: row.retailPesewas,
           wholesalePesewas: row.wholesalePesewas,
           resellerMarginPesewas: row.resellerMarginPesewas,
@@ -206,8 +241,8 @@ async function reserveAndCreate(
 export async function dispatchMessage(db: Db, messageId: string): Promise<void> {
   const message = await db.message.findUnique({ where: { id: messageId } });
   if (!message || message.status !== 'queued') return;
-  const route = await resolveRoute(db, message.tenantId);
-  const first = await attempt(db, message, route.primary, 'primary');
+  const route = await resolveRoute(db, message.tenantId, message.network);
+  const first = await attempt(db, message, route.primary, route.reason);
   if (first.ambiguous || first.outcome === 'unknown') {
     await db.message.update({
       where: { id: message.id },
@@ -254,6 +289,7 @@ async function attempt(
   provider: ProviderCode,
   reason: string,
 ) {
+  const started = Date.now();
   const result = await sendViaProvider(provider, {
     senderId: message.senderId,
     toE164: message.toE164,
@@ -270,6 +306,7 @@ async function attempt(
       errorCode: result.errorCode ?? null,
       ambiguous: result.ambiguous,
       mode: result.mode,
+      durationMs: Date.now() - started,
     },
   });
   await db.message.update({
@@ -462,13 +499,31 @@ function walletSettlement(
 async function resolveRoute(
   db: Db,
   tenantId: string,
-): Promise<{ primary: ProviderCode; fallback: ProviderCode | null }> {
+  network: string,
+): Promise<{ primary: ProviderCode; fallback: ProviderCode | null; reason: string }> {
+  const rules = await db.routingRule.findMany({
+    where: { active: true },
+    orderBy: { priority: 'asc' },
+  });
+  const match = rules.find((rule) => {
+    if (rule.tenantId && rule.tenantId !== tenantId) return false;
+    if (rule.network && rule.network !== network) return false;
+    return true;
+  });
+  if (match) {
+    return {
+      primary: match.primaryProvider,
+      fallback: match.fallbackProvider,
+      reason: `rule:${match.name}`,
+    };
+  }
   const route =
     (await db.providerRoute.findUnique({ where: { tenantId } })) ??
     (await db.providerRoute.findFirst({ where: { tenantId: null } }));
   return {
     primary: route?.primaryProvider ?? 'hubtel',
     fallback: route?.fallbackProvider ?? null,
+    reason: 'primary',
   };
 }
 

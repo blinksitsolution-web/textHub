@@ -16,6 +16,7 @@ import { ResellerModule } from './modules/reseller/reseller.module';
 import { TenantsModule } from './modules/tenants/tenants.module';
 import { WalletModule } from './modules/wallet/wallet.module';
 import { PlatformModule } from './modules/platform/platform.module';
+import { OwnerModule } from './modules/owner/owner.module';
 
 const guards = [
   { provide: APP_GUARD, useClass: JwtAuthGuard },
@@ -49,6 +50,7 @@ const guards = [
     ResellerModule,
     WalletModule,
     PlatformModule,
+    OwnerModule,
     HealthModule,
     ProvidersModule,
   ],

@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'crypto';
 import type { PrismaClient } from '../generated/prisma/client';
+import { sendPlatformEmail } from './mailer';
 import { generateTotpSecret, otpauthUrl, verifyTotp } from './totp';
 
 export async function issueEmailToken(
@@ -20,12 +21,10 @@ export async function issueEmailToken(
   });
   const origin = process.env.WEB_ORIGIN ?? 'http://127.0.0.1:3000';
   const path = purpose === 'reset' ? '/reset-password' : '/verify-email';
-  await db.emailMessage.create({
-    data: {
-      toEmail: email,
-      subject: purpose === 'reset' ? 'Reset your TextHub password' : 'Verify your TextHub email',
-      body: `${origin}${path}?token=${token}`,
-    },
+  await sendPlatformEmail(db, {
+    to: email,
+    subject: purpose === 'reset' ? 'Reset your TextHub password' : 'Verify your TextHub email',
+    body: `${origin}${path}?token=${token}`,
   });
 }
 

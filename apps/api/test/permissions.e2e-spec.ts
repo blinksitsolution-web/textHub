@@ -120,7 +120,7 @@ describe('permissions', () => {
       })
       .expect(201);
 
-    const pending = await login(app, 'akua@agency.test', 'Agency-Pass-1');
+    const pending = await login(app, 'akua@agency.test', 'Agency-Pass-1', 'reseller');
     await request(app.getHttpServer())
       .post('/api/v1/reseller/children')
       .set(auth(pending.accessToken, pending.defaultTenantId))
@@ -163,7 +163,7 @@ describe('permissions', () => {
       .post(`/api/v1/admin/tenants/${registered.body.defaultTenantId}/approve`)
       .set(auth(admin.accessToken, admin.defaultTenantId))
       .expect(201);
-    const active = await login(app, 'akua@agency.test', 'Agency-Pass-1');
+    const active = await login(app, 'akua@agency.test', 'Agency-Pass-1', 'reseller');
     await request(app.getHttpServer())
       .post('/api/v1/reseller/children')
       .set(auth(active.accessToken, active.defaultTenantId))

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Query, Req, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
@@ -64,6 +64,13 @@ export class AuthController {
     const result = await this.auth.register(dto, requestMeta(req));
     this.setCookies(res, result.accessToken, result.refreshToken, result.expiresIn);
     return result;
+  }
+
+  @Public()
+  @Get('portal-branding')
+  @ApiOperation({ summary: 'White-label mark for a reseller customer login' })
+  branding(@Query('slug') slug?: string, @Query('host') host?: string) {
+    return this.auth.portalBranding(slug, host);
   }
 
   @Public()

@@ -1,7 +1,16 @@
 import { jwtVerify } from 'jose';
 import { NextResponse, type NextRequest } from 'next/server';
 
-const PUBLIC_PATHS = new Set(['/login', '/register']);
+const PUBLIC_PATHS = new Set([
+  '/',
+  '/login',
+  '/admin/login',
+  '/reseller/login',
+  '/register',
+  '/forgot-password',
+  '/reset-password',
+  '/verify-email',
+]);
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -24,7 +33,11 @@ export async function proxy(request: NextRequest) {
   const refresh = request.cookies.get('texthub_refresh')?.value;
   if (!refresh) {
     const url = request.nextUrl.clone();
-    url.pathname = '/login';
+    url.pathname = pathname.startsWith('/admin')
+      ? '/admin/login'
+      : pathname.startsWith('/reseller')
+        ? '/reseller/login'
+        : '/login';
     url.searchParams.set('next', pathname);
     return NextResponse.redirect(url);
   }
@@ -37,7 +50,11 @@ export async function proxy(request: NextRequest) {
   });
   if (!refreshed.ok) {
     const url = request.nextUrl.clone();
-    url.pathname = '/login';
+    url.pathname = pathname.startsWith('/admin')
+      ? '/admin/login'
+      : pathname.startsWith('/reseller')
+        ? '/reseller/login'
+        : '/login';
     const response = NextResponse.redirect(url);
     response.cookies.delete('texthub_access');
     response.cookies.delete('texthub_refresh');

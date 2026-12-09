@@ -98,7 +98,7 @@ describe('platform messaging and wallet', () => {
     });
     expect(payments).toBe(1);
 
-    const kojo = await login(ctx.app, 'kojo@northstar-agency.test', 'Agency-Pass-1');
+    const kojo = await login(ctx.app, 'kojo@northstar-agency.test', 'Agency-Pass-1', 'reseller');
     const child = await ctx.prisma.tenant.findUniqueOrThrow({ where: { slug: 'kejetia-shop' } });
     const transfer = await request(ctx.app.getHttpServer())
       .post('/api/v1/reseller/transfers')

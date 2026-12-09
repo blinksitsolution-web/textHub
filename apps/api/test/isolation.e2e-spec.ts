@@ -41,7 +41,12 @@ describe('tenant isolation', () => {
       .post(`/api/v1/admin/tenants/${registered.body.defaultTenantId}/approve`)
       .set(auth(admin.accessToken, admin.defaultTenantId))
       .expect(201);
-    const session = await login(app, input.email, 'Tenant-Pass-1');
+    const session = await login(
+      app,
+      input.email,
+      'Tenant-Pass-1',
+      input.accountType === 'reseller' ? 'reseller' : 'customer',
+    );
     return session;
   }
 

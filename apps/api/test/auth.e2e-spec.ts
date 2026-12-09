@@ -103,10 +103,10 @@ describe('auth', () => {
   it('rejects a bad password without confirming whether the email exists', async () => {
     const unknown = await request(app.getHttpServer())
       .post('/api/v1/auth/login')
-      .send({ email: 'missing@blinksit.local', password: 'Whatever-1' });
+      .send({ email: 'missing@blinksit.local', password: 'Whatever-1', portal: 'customer' });
     const wrong = await request(app.getHttpServer())
       .post('/api/v1/auth/login')
-      .send({ email: adminEmail, password: 'Wrong-Password-1' });
+      .send({ email: adminEmail, password: 'Wrong-Password-1', portal: 'platform' });
     expect(unknown.status).toBe(401);
     expect(wrong.status).toBe(401);
     expect(unknown.body.message).toBe(wrong.body.message);

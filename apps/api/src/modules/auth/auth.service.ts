@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   InternalServerErrorException,
   UnauthorizedException,
@@ -132,6 +133,15 @@ export class AuthService {
         metadata: { email: dto.email },
         ...meta,
       });
+      await this.prisma.loginEvent.create({
+        data: {
+          userId: user?.id ?? null,
+          email: dto.email,
+          success: false,
+          ipAddress: meta.ipAddress,
+          userAgent: meta.userAgent,
+        },
+      });
       throw new UnauthorizedException('Invalid email or password');
     }
 
@@ -141,7 +151,29 @@ export class AuthService {
       throw new UnauthorizedException('Authenticator code required.');
     }
 
+    const matching = user.memberships.filter((membership) =>
+      portalTypes(dto.portal).includes(membership.tenant.type),
+    );
+    if (matching.length === 0) {
+      const suggested = suggestPortal(user.memberships.map((membership) => membership.tenant.type));
+      throw new ForbiddenException({
+        statusCode: 403,
+        message: `This account signs in on the ${suggested.label}.`,
+        portal: suggested.portal,
+        portalPath: suggested.path,
+      });
+    }
+
     const issued = await this.tokens.issue(user.id, meta);
+    await this.prisma.loginEvent.create({
+      data: {
+        userId: user.id,
+        email: user.email,
+        success: true,
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+      },
+    });
     await this.audit.write({
       actorUserId: user.id,
       action: 'auth.login',
@@ -149,7 +181,7 @@ export class AuthService {
       entityId: user.id,
       ...meta,
     });
-    const memberships = user.memberships.map(toPublicMembership);
+    const memberships = matching.map(toPublicMembership);
     return {
       accessToken: issued.accessToken,
       refreshToken: issued.refreshToken,
@@ -188,6 +220,33 @@ export class AuthService {
       role: active.role,
       permissions: permissionsForRole(active.role, active.tenantType),
       memberships,
+    };
+  }
+
+  async portalBranding(slug?: string, host?: string) {
+    const hostname = host?.split(':')[0]?.toLowerCase();
+    const branding = hostname
+      ? await this.prisma.tenantBranding.findFirst({
+          where: { customDomain: hostname },
+          include: { tenant: true },
+        })
+      : null;
+    const bySlug =
+      !branding && slug
+        ? await this.prisma.tenant.findUnique({
+            where: { slug },
+            include: { branding: true },
+          })
+        : null;
+    const mark = branding ?? (bySlug?.type === 'reseller' ? bySlug.branding : null);
+    const name = branding?.tenant.name ?? (bySlug?.type === 'reseller' ? bySlug.name : null);
+    if (!mark && !name) return { branded: false };
+    return {
+      branded: true,
+      displayName: mark?.displayName ?? name,
+      primaryColor: mark?.primaryColor ?? '#102033',
+      logoUrl: mark?.logoUrl ?? null,
+      organisation: name,
     };
   }
 
@@ -266,4 +325,20 @@ export class AuthService {
     }
     return normalized;
   }
+}
+
+function portalTypes(portal: 'platform' | 'customer' | 'reseller'): string[] {
+  if (portal === 'platform') return ['platform'];
+  if (portal === 'reseller') return ['reseller'];
+  return ['direct', 'child'];
+}
+
+function suggestPortal(types: string[]): { portal: string; path: string; label: string } {
+  if (types.includes('platform')) {
+    return { portal: 'platform', path: '/admin/login', label: 'operator portal' };
+  }
+  if (types.includes('reseller')) {
+    return { portal: 'reseller', path: '/reseller/login', label: 'reseller portal' };
+  }
+  return { portal: 'customer', path: '/login', label: 'customer portal' };
 }

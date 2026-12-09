@@ -36,6 +36,16 @@ Wallet credit happens only after a verified webhook or, in sandbox, an authentic
 
 Hubtel checkout is `POST https://payproxyapi.hubtel.com/items/initiate`. A callback with `ResponseCode` `0000` is checked again with `GET https://api-txnstatus.hubtel.com/transactions/{account}/status?clientReference=...` before credit.
 
+## Email
+
+| Variable                      | Purpose                                                                                                            |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `SMTP_HOST`                   | When set, verification and reset mail is sent with SMTP. When unset, the same message is kept in the mock mailbox. |
+| `SMTP_PORT`                   | Defaults to 587.                                                                                                   |
+| `SMTP_SECURE`                 | `true` for implicit TLS, or port 465.                                                                              |
+| `SMTP_USER` / `SMTP_PASSWORD` | Optional auth.                                                                                                     |
+| `SMTP_FROM`                   | From address. Defaults to `TextHub <no-reply@texthub.local>`.                                                      |
+
 ## Already required
 
 `DATABASE_URL`, `REDIS_URL`, `JWT_ACCESS_SECRET` (32+ characters), `COOKIE_SECURE=true` on HTTPS, `COOKIE_SAMESITE=lax`.

@@ -64,13 +64,43 @@ function navigation(session: Session): NavSection[] {
   if (session.tenant.type === 'platform') {
     return [
       {
-        label: 'Platform',
+        label: 'Overview',
+        items: [{ href: '/admin', label: 'Operations', icon: 'overview' }],
+      },
+      {
+        label: 'Customers',
         items: [
-          { href: '/admin', label: 'Operations', icon: 'overview' },
           { href: '/admin/tenants', label: 'Tenants', icon: 'tenants' },
-          { href: '/admin/audit', label: 'Audit', icon: 'audit' },
-          { href: '/admin/providers', label: 'Providers & revenue', icon: 'finance' },
+          { href: '/admin/messages', label: 'Messages', icon: 'send' },
+          { href: '/admin/moderation', label: 'Moderation', icon: 'campaigns' },
+          { href: '/admin/sender-ids', label: 'Sender IDs', icon: 'sender' },
         ],
+      },
+      {
+        label: 'Routing',
+        items: [
+          { href: '/admin/providers', label: 'Providers', icon: 'finance' },
+          { href: '/admin/routing', label: 'Routes and prefixes', icon: 'children' },
+        ],
+      },
+      {
+        label: 'Finance',
+        items: [
+          { href: '/admin/finance', label: 'Revenue and payments', icon: 'wallet' },
+          { href: '/admin/audit', label: 'Audit', icon: 'audit' },
+        ],
+      },
+      {
+        label: 'Support',
+        items: [{ href: '/admin/support', label: 'Tickets', icon: 'contacts' }],
+      },
+      {
+        label: 'Security',
+        items: [{ href: '/admin/security', label: 'Access and sessions', icon: 'developer' }],
+      },
+      {
+        label: 'System',
+        items: [{ href: '/admin/system', label: 'Settings and jobs', icon: 'settings' }],
       },
     ];
   }
@@ -173,7 +203,7 @@ export function Sidebar({ session }: { session: Session }) {
           {nav}
         </div>
       ) : null}
-      <aside className="hidden min-h-screen flex-col bg-ink-900 text-slate-200 lg:flex">
+      <aside className="hidden max-h-screen flex-col overflow-y-auto bg-ink-900 text-slate-200 lg:flex">
         <div className="border-b border-white/10 px-5 py-5">
           <Logo light />
         </div>

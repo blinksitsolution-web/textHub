@@ -78,6 +78,10 @@ export class LoginDto {
   @IsString()
   @MaxLength(12)
   totp?: string;
+
+  @ApiProperty({ enum: ['platform', 'customer', 'reseller'] })
+  @IsIn(['platform', 'customer', 'reseller'])
+  portal!: 'platform' | 'customer' | 'reseller';
 }
 
 export class RefreshDto {

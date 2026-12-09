@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useActionState, type ReactNode } from 'react';
 import type { FormState } from '@/lib/actions';
 import { Button } from './ui';
@@ -25,7 +26,12 @@ export function ActionForm({
           role="alert"
           className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
         >
-          {state.error}
+          {state.error}{' '}
+          {state.portalPath ? (
+            <Link href={state.portalPath} className="font-medium underline">
+              Open that portal
+            </Link>
+          ) : null}
         </p>
       ) : null}
       {children}

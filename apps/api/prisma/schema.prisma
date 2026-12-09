@@ -86,6 +86,7 @@ enum MessageStatus {
   undelivered
   rejected
   unknown
+  held
 }
 
 enum CampaignStatus {
@@ -192,6 +193,8 @@ model Tenant {
   inbound     InboundMessage[]
   notifications Notification[]
   ownedPlans  PricePlan[] @relation("PlanOwner")
+  profile     TenantProfile?
+  tickets     SupportTicket[]
 
   @@index([parentId])
   @@index([type, status])
@@ -553,7 +556,8 @@ model SenderId {
   createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  tenant Tenant @relation(fields: [tenantId], references: [id])
+  tenant    Tenant                @relation(fields: [tenantId], references: [id])
+  networks  SenderNetworkStatus[]
 
   @@unique([tenantId, value])
   @@index([status])
@@ -568,6 +572,7 @@ model Campaign {
   senderId        String         @map("sender_id")
   status          CampaignStatus @default(draft)
   classification  String         @default("transactional")
+  moderation      String         @default("approved")
   scheduleAt      DateTime?      @map("schedule_at") @db.Timestamptz(6)
   recurrence      String         @default("none")
   recipientCount  Int            @default(0) @map("recipient_count")
@@ -625,6 +630,7 @@ model ProviderAttempt {
   errorCode         String?       @map("error_code")
   ambiguous         Boolean       @default(false)
   mode              String        @default("live")
+  durationMs        Int?          @map("duration_ms")
   createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
 
   message Message @relation(fields: [messageId], references: [id])
@@ -822,4 +828,181 @@ model CreditTransfer {
 
   @@index([resellerTenantId, createdAt])
   @@map("credit_transfers")
+}
+
+model TenantProfile {
+  tenantId             String  @id @map("tenant_id") @db.Uuid
+  kycStatus            String  @default("pending") @map("kyc_status")
+  registrationNumber   String? @map("registration_number")
+  accountManager       String? @map("account_manager")
+  notes                String  @default("")
+  tpsLimit             Int     @default(10) @map("tps_limit")
+  dailyCap             Int     @default(10000) @map("daily_cap")
+  creditLimitPesewas   BigInt  @default(0) @map("credit_limit_pesewas")
+  postpaid             Boolean @default(false)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@map("tenant_profiles")
+}
+
+model ContentRule {
+  id        String   @id @default(uuid()) @db.Uuid
+  pattern   String
+  action    String
+  note      String   @default("")
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("content_rules")
+}
+
+model PlatformBlacklist {
+  id        String   @id @default(uuid()) @db.Uuid
+  phoneE164 String   @unique @map("phone_e164")
+  reason    String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("platform_blacklist")
+}
+
+model NetworkPrefix {
+  id        String       @id @default(uuid()) @db.Uuid
+  prefix    String       @unique
+  network   GhanaNetwork
+  mcc       String
+  mnc       String
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("network_prefixes")
+}
+
+model RoutingRule {
+  id               String        @id @default(uuid()) @db.Uuid
+  name             String
+  network          GhanaNetwork?
+  prefix           String?
+  tenantId         String?       @map("tenant_id") @db.Uuid
+  primaryProvider  ProviderCode  @map("primary_provider")
+  fallbackProvider ProviderCode? @map("fallback_provider")
+  priority         Int           @default(100)
+  active           Boolean       @default(true)
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([priority])
+  @@map("routing_rules")
+}
+
+model Promotion {
+  id            String    @id @default(uuid()) @db.Uuid
+  code          String    @unique
+  bonusPesewas  BigInt    @map("bonus_pesewas")
+  note          String    @default("")
+  expiresAt     DateTime? @map("expires_at") @db.Timestamptz(6)
+  redeemedCount Int       @default(0) @map("redeemed_count")
+  active        Boolean   @default(true)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("promotions")
+}
+
+model SupportTicket {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  subject   String
+  status    String   @default("open")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant  Tenant          @relation(fields: [tenantId], references: [id])
+  replies TicketReply[]
+
+  @@index([status, updatedAt])
+  @@map("support_tickets")
+}
+
+model TicketReply {
+  id         String   @id @default(uuid()) @db.Uuid
+  ticketId   String   @map("ticket_id") @db.Uuid
+  authorName String   @map("author_name")
+  body       String
+  staff      Boolean  @default(false)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id])
+
+  @@index([ticketId])
+  @@map("ticket_replies")
+}
+
+model Announcement {
+  id          String   @id @default(uuid()) @db.Uuid
+  title       String
+  body        String
+  audience    String   @default("all")
+  publishedAt DateTime @default(now()) @map("published_at") @db.Timestamptz(6)
+
+  @@map("announcements")
+}
+
+model NoticeTemplate {
+  key     String @id
+  channel String
+  subject String
+  body    String
+
+  @@map("notice_templates")
+}
+
+model FeatureFlag {
+  key     String  @id
+  enabled Boolean @default(false)
+  note    String  @default("")
+
+  @@map("feature_flags")
+}
+
+model AdminIpRule {
+  id        String   @id @default(uuid()) @db.Uuid
+  cidr      String
+  note      String   @default("")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("admin_ip_rules")
+}
+
+model LoginEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid
+  email     String
+  success   Boolean
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([createdAt])
+  @@map("login_events")
+}
+
+model ReportSchedule {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  cadence   String
+  recipient String
+  nextRunAt DateTime @map("next_run_at") @db.Timestamptz(6)
+  enabled   Boolean  @default(true)
+
+  @@map("report_schedules")
+}
+
+model SenderNetworkStatus {
+  id       String       @id @default(uuid()) @db.Uuid
+  senderId String       @map("sender_id") @db.Uuid
+  network  GhanaNetwork
+  status   String
+
+  sender SenderId @relation(fields: [senderId], references: [id])
+
+  @@unique([senderId, network])
+  @@map("sender_network_statuses")
 }
