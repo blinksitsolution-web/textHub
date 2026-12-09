@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { createTestApp, resetDatabase, type TestContext } from './app';
+import { auth, createTestApp, login, resetDatabase, type TestContext } from './app';
 
 describe('role portals', () => {
   let ctx: TestContext;
@@ -65,5 +65,20 @@ describe('role portals', () => {
     expect(response.status).toBe(200);
     expect(response.body.branded).toBe(true);
     expect(response.body.displayName).toBe('Northstar SMS');
+  });
+
+  it('records an audited impersonation for the platform owner', async () => {
+    const operator = await login(ctx.app, 'admin@blinksit.local', 'ChangeMe-Admin-1', 'platform');
+    const tenant = await ctx.prisma.tenant.findUniqueOrThrow({
+      where: { slug: 'accra-provisions' },
+    });
+    const opened = await request(ctx.app.getHttpServer())
+      .post(`/api/v1/admin/tenants/${tenant.id}/impersonate`)
+      .set(auth(operator.accessToken, operator.defaultTenantId));
+    expect(opened.status).toBe(201);
+    expect(opened.body.email).toBe('ama@accra-provisions.test');
+    const audit = await ctx.prisma.auditLog.findFirst({ where: { action: 'admin.impersonate' } });
+    expect(audit?.actorUserId).toBe(operator.user.id);
+    expect(audit?.targetTenantId).toBe(tenant.id);
   });
 });

@@ -1,4 +1,9 @@
-import { approveTenantAction, reactivateTenantAction, suspendTenantAction } from '@/lib/actions';
+import {
+  approveTenantAction,
+  impersonateTenantAction,
+  reactivateTenantAction,
+  suspendTenantAction,
+} from '@/lib/actions';
 import { api } from '@/lib/api';
 import { requireSession } from '@/lib/session';
 import type { TenantListItem } from '@/lib/types';
@@ -94,25 +99,36 @@ function TenantActions({ tenant }: { tenant: TenantListItem }) {
     );
   }
   return (
-    <form action={suspendTenantAction} className="flex flex-wrap items-center gap-2">
-      <input type="hidden" name="id" value={tenant.id} />
-      <label className="sr-only" htmlFor={`reason-${tenant.id}`}>
-        Suspension reason for {tenant.name}
-      </label>
-      <input
-        id={`reason-${tenant.id}`}
-        name="reason"
-        required
-        minLength={3}
-        placeholder="Reason"
-        className="h-9 w-36 rounded-md border border-line px-2 text-sm"
-      />
-      <button
-        type="submit"
-        className="h-9 rounded-md border border-red-200 px-3 text-sm font-medium text-red-800"
-      >
-        Suspend
-      </button>
-    </form>
+    <div className="flex flex-wrap items-center gap-2">
+      <form action={suspendTenantAction} className="flex flex-wrap items-center gap-2">
+        <input type="hidden" name="id" value={tenant.id} />
+        <label className="sr-only" htmlFor={`reason-${tenant.id}`}>
+          Suspension reason for {tenant.name}
+        </label>
+        <input
+          id={`reason-${tenant.id}`}
+          name="reason"
+          required
+          minLength={3}
+          placeholder="Reason"
+          className="h-9 w-36 rounded-md border border-line px-2 text-sm"
+        />
+        <button
+          type="submit"
+          className="h-9 rounded-md border border-red-200 px-3 text-sm font-medium text-red-800"
+        >
+          Suspend
+        </button>
+      </form>
+      <form action={impersonateTenantAction}>
+        <input type="hidden" name="id" value={tenant.id} />
+        <button
+          type="submit"
+          className="h-9 rounded-md border border-line px-3 text-sm font-medium"
+        >
+          Open as owner
+        </button>
+      </form>
+    </div>
   );
 }

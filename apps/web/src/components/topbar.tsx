@@ -1,4 +1,4 @@
-import { logoutAction } from '@/lib/actions';
+import { exitImpersonationAction, logoutAction } from '@/lib/actions';
 import { roleLabel } from '@/lib/labels';
 import type { Session } from '@/lib/types';
 import { StatusBadge } from './ui';
@@ -33,7 +33,30 @@ export function Topbar({ session }: { session: Session }) {
   );
 }
 
-export function StatusBanner({ session }: { session: Session }) {
+export function StatusBanner({
+  session,
+  impersonating = false,
+}: {
+  session: Session;
+  impersonating?: boolean;
+}) {
+  if (impersonating) {
+    return (
+      <form action={exitImpersonationAction} className="mb-6">
+        <p className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+          <span>
+            You are viewing {session.tenant.name} as its owner. This visit is in the audit log.
+          </span>
+          <button
+            type="submit"
+            className="h-9 rounded-md bg-ink-900 px-3 text-sm font-medium text-white"
+          >
+            Return to the operator console
+          </button>
+        </p>
+      </form>
+    );
+  }
   if (session.tenant.status === 'pending') {
     return (
       <p

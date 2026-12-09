@@ -100,6 +100,42 @@ export async function logoutAction(): Promise<void> {
   redirect('/login');
 }
 
+export async function impersonateTenantAction(formData: FormData): Promise<void> {
+  const id = String(formData.get('id') ?? '');
+  const jar = await cookies();
+  const previous = jar.get('texthub_refresh')?.value;
+  const response = await api(`/api/v1/admin/tenants/${id}/impersonate`, { method: 'POST' });
+  if (!response.ok) redirect('/admin/tenants?notice=impersonate-failed');
+  const data = await response.json();
+  if (previous) jar.set('texthub_restore', previous, cookieOptions(60 * 60 * 24 * 14));
+  storeSession(jar, data);
+  redirect('/dashboard');
+}
+
+export async function exitImpersonationAction(): Promise<void> {
+  const jar = await cookies();
+  const restore = jar.get('texthub_restore')?.value;
+  if (!restore) redirect('/admin');
+  const response = await fetch(`${apiBase()}/api/v1/auth/refresh`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ refreshToken: restore }),
+  });
+  if (!response.ok) redirect('/admin/login');
+  const data = await response.json();
+  jar.set('texthub_access', data.accessToken, cookieOptions(data.expiresIn));
+  jar.set('texthub_refresh', data.refreshToken, cookieOptions(60 * 60 * 24 * 14));
+  jar.delete('texthub_restore');
+  const me = await fetch(`${apiBase()}/api/v1/auth/me`, {
+    headers: { authorization: `Bearer ${data.accessToken}` },
+  });
+  if (me.ok) {
+    const session = (await me.json()) as { tenant: { id: string } };
+    jar.set('texthub_tenant', session.tenant.id, cookieOptions(60 * 60 * 24 * 14));
+  }
+  redirect('/admin');
+}
+
 export async function approveTenantAction(formData: FormData): Promise<void> {
   const id = String(formData.get('id') ?? '');
   const response = await api(`/api/v1/admin/tenants/${id}/approve`, { method: 'POST' });
