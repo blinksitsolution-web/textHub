@@ -73,6 +73,11 @@ class TopUpDto {
 
   @IsEmail()
   email!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  promoCode?: string;
 }
 
 class SendDto {
@@ -400,6 +405,7 @@ export class PlatformController {
         provider: dto.provider,
         email: dto.email,
         idempotencyKey: key.trim(),
+        promoCode: dto.promoCode,
       });
     } catch (error) {
       fail(error);

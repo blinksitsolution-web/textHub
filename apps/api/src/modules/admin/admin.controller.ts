@@ -56,11 +56,4 @@ export class AdminController {
   ) {
     return this.admin.reactivate(auth, id, requestMeta(req));
   }
-
-  @Get('finance')
-  @RequirePermissions(Permissions.AdminProvidersRead)
-  @ApiOperation({ summary: 'Provider accounts and platform ledger accounts (schema view)' })
-  finance() {
-    return this.admin.finance();
-  }
 }

@@ -534,7 +534,11 @@ async function seedOwnerDesk(prisma: PrismaClient, amaId: string, resellerId: st
   await prisma.promotion.upsert({
     where: { code: 'WELCOME100' },
     update: {},
-    create: { code: 'WELCOME100', bonusPesewas: 1_000n, note: 'Demo bonus, not auto-applied.' },
+    create: {
+      code: 'WELCOME100',
+      bonusPesewas: 1_000n,
+      note: 'Adds GHS 10.00 once a top-up is confirmed.',
+    },
   });
   if ((await prisma.supportTicket.count()) === 0) {
     const ticket = await prisma.supportTicket.create({
@@ -582,13 +586,83 @@ async function seedOwnerDesk(prisma: PrismaClient, amaId: string, resellerId: st
     update: { value: 15 },
     create: { key: 'vat_percent', value: 15 },
   });
+  await prisma.systemSetting.upsert({
+    where: { key: 'retention_days' },
+    update: { value: 365 },
+    create: { key: 'retention_days', value: 365 },
+  });
+  await prisma.systemSetting.upsert({
+    where: { key: 'provider_low_balance_pesewas' },
+    update: { value: 50000 },
+    create: { key: 'provider_low_balance_pesewas', value: 50000 },
+  });
+  const financeRole = await prisma.platformRole.upsert({
+    where: { name: 'Finance' },
+    update: {},
+    create: {
+      name: 'Finance',
+      permissions: [
+        'admin:finance',
+        'admin:analytics',
+        'admin:tenants:read',
+        'audit:read:platform',
+        'wallet:adjust',
+      ],
+    },
+  });
+  const financeHash = await argon2.hash('Finance-Pass-1', { type: argon2.argon2id });
+  const financeUser = await prisma.user.upsert({
+    where: { email: 'finance@blinksit.local' },
+    update: { passwordHash: financeHash, status: 'active', emailVerifiedAt: new Date() },
+    create: {
+      email: 'finance@blinksit.local',
+      fullName: 'Efia Owusu',
+      passwordHash: financeHash,
+      status: 'active',
+      emailVerifiedAt: new Date(),
+    },
+  });
+  const platform = await prisma.tenant.findUniqueOrThrow({ where: { slug: 'blinks-it-solution' } });
+  await prisma.membership.upsert({
+    where: { tenantId_userId: { tenantId: platform.id, userId: financeUser.id } },
+    update: { role: 'platform_admin', status: 'active' },
+    create: {
+      tenantId: platform.id,
+      userId: financeUser.id,
+      role: 'platform_admin',
+      status: 'active',
+    },
+  });
+  const opening = await prisma.payment.upsert({
+    where: { reference: 'th_seed_opening' },
+    update: { status: 'succeeded' },
+    create: {
+      tenantId: amaId,
+      provider: 'mock',
+      status: 'succeeded',
+      amountPesewas: 25_000n,
+      email: 'ama@accra-provisions.test',
+      reference: 'th_seed_opening',
+      idempotencyKey: 'seed:payment-row',
+      paidAt: new Date(),
+    },
+  });
+  await prisma.ledgerTransaction.updateMany({
+    where: { idempotencyKey: 'seed:ama-topup' },
+    data: { referenceType: 'payment', referenceId: opening.id },
+  });
+  await prisma.platformGrant.upsert({
+    where: { userId: financeUser.id },
+    update: { roleId: financeRole.id },
+    create: { userId: financeUser.id, roleId: financeRole.id },
+  });
   if ((await prisma.reportSchedule.count()) === 0) {
     await prisma.reportSchedule.create({
       data: {
         name: 'Daily traffic',
         cadence: 'daily',
         recipient: 'admin@blinksit.local',
-        nextRunAt: new Date(Date.now() + 86_400_000),
+        nextRunAt: new Date(Date.now() - 60_000),
       },
     });
   }

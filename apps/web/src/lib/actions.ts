@@ -234,6 +234,7 @@ export async function topUpAction(_state: FormState, formData: FormData): Promis
       amountPesewas: pesewas,
       provider: String(formData.get('provider') ?? 'mock'),
       email: String(formData.get('email') ?? ''),
+      promoCode: String(formData.get('promoCode') ?? '') || undefined,
     }),
   });
   if (!response.ok) return { error: await errorMessage(response, 'The top-up did not start.') };

@@ -26,7 +26,7 @@ export function BarChart({
               fill="#c9841a"
             />
             <text x={x + 16} y="162" textAnchor="middle" fontSize="9" fill="#526277">
-              {point.label.slice(5)}
+              {point.label.length > 8 ? point.label.slice(5) : point.label}
             </text>
           </g>
         );

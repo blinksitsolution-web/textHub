@@ -53,6 +53,7 @@ interface NavItem {
   href: string;
   label: string;
   icon: IconName;
+  permission?: string;
 }
 
 interface NavSection {
@@ -62,47 +63,220 @@ interface NavSection {
 
 function navigation(session: Session): NavSection[] {
   if (session.tenant.type === 'platform') {
-    return [
+    const sections: Array<NavSection & { items: Array<NavItem & { permission?: string }> }> = [
       {
         label: 'Overview',
-        items: [{ href: '/admin', label: 'Operations', icon: 'overview' }],
+        items: [{ href: '/admin', label: 'Operations', icon: 'overview', permission: 'admin:ops' }],
       },
       {
         label: 'Customers',
         items: [
-          { href: '/admin/tenants', label: 'Tenants', icon: 'tenants' },
-          { href: '/admin/messages', label: 'Messages', icon: 'send' },
-          { href: '/admin/moderation', label: 'Moderation', icon: 'campaigns' },
-          { href: '/admin/sender-ids', label: 'Sender IDs', icon: 'sender' },
+          {
+            href: '/admin/tenants',
+            label: 'Tenants',
+            icon: 'tenants',
+            permission: 'admin:tenants:read',
+          },
+          {
+            href: '/admin/accounts',
+            label: 'Managers and notes',
+            icon: 'contacts',
+            permission: 'admin:tenants:read',
+          },
+          { href: '/admin/messages', label: 'Messages', icon: 'send', permission: 'admin:ops' },
+          {
+            href: '/admin/moderation',
+            label: 'Approval queue',
+            icon: 'campaigns',
+            permission: 'admin:ops',
+          },
+          { href: '/admin/dnd', label: 'DND and opt-out', icon: 'audit', permission: 'admin:ops' },
+          {
+            href: '/admin/sender-ids',
+            label: 'Sender IDs',
+            icon: 'sender',
+            permission: 'sender-ids:review',
+          },
         ],
       },
       {
         label: 'Routing',
         items: [
-          { href: '/admin/providers', label: 'Providers', icon: 'finance' },
-          { href: '/admin/routing', label: 'Routes and prefixes', icon: 'children' },
+          {
+            href: '/admin/providers',
+            label: 'Provider balances',
+            icon: 'finance',
+            permission: 'admin:providers:read',
+          },
+          {
+            href: '/admin/least-cost',
+            label: 'Least-cost routes',
+            icon: 'prices',
+            permission: 'admin:providers:read',
+          },
+          {
+            href: '/admin/routing',
+            label: 'Routing rules',
+            icon: 'children',
+            permission: 'admin:providers:read',
+          },
+          {
+            href: '/admin/prefixes',
+            label: 'Prefixes',
+            icon: 'children',
+            permission: 'admin:providers:read',
+          },
         ],
       },
       {
         label: 'Finance',
         items: [
-          { href: '/admin/finance', label: 'Revenue and payments', icon: 'wallet' },
-          { href: '/admin/audit', label: 'Audit', icon: 'audit' },
+          {
+            href: '/admin/finance',
+            label: 'Payments',
+            icon: 'wallet',
+            permission: 'admin:finance',
+          },
+          {
+            href: '/admin/invoices',
+            label: 'Invoices',
+            icon: 'audit',
+            permission: 'admin:finance',
+          },
+          {
+            href: '/admin/refunds',
+            label: 'Refunds',
+            icon: 'transfers',
+            permission: 'admin:finance',
+          },
+          {
+            href: '/admin/reconciliation',
+            label: 'Reconciliation',
+            icon: 'margins',
+            permission: 'admin:finance',
+          },
+          {
+            href: '/admin/rate-cards',
+            label: 'Rate cards',
+            icon: 'prices',
+            permission: 'admin:finance',
+          },
+          {
+            href: '/admin/promotions',
+            label: 'Promotions',
+            icon: 'prices',
+            permission: 'admin:finance',
+          },
+        ],
+      },
+      {
+        label: 'Reports',
+        items: [
+          {
+            href: '/admin/reports',
+            label: 'Analytics',
+            icon: 'reports',
+            permission: 'admin:analytics',
+          },
         ],
       },
       {
         label: 'Support',
-        items: [{ href: '/admin/support', label: 'Tickets', icon: 'contacts' }],
+        items: [
+          {
+            href: '/admin/support',
+            label: 'Tickets',
+            icon: 'contacts',
+            permission: 'admin:support',
+          },
+          {
+            href: '/admin/announcements',
+            label: 'Announcements',
+            icon: 'campaigns',
+            permission: 'admin:support',
+          },
+          {
+            href: '/admin/templates',
+            label: 'Templates',
+            icon: 'send',
+            permission: 'admin:settings',
+          },
+        ],
       },
       {
         label: 'Security',
-        items: [{ href: '/admin/security', label: 'Access and sessions', icon: 'developer' }],
+        items: [
+          {
+            href: '/admin/security',
+            label: 'Sessions',
+            icon: 'developer',
+            permission: 'audit:read:platform',
+          },
+          { href: '/admin/roles', label: 'Roles', icon: 'tenants', permission: 'admin:settings' },
+          {
+            href: '/admin/security/mfa',
+            label: 'Two-factor policy',
+            icon: 'sender',
+            permission: 'admin:settings',
+          },
+          {
+            href: '/admin/security/ips',
+            label: 'IP allowlist',
+            icon: 'children',
+            permission: 'admin:settings',
+          },
+          {
+            href: '/admin/audit',
+            label: 'Audit',
+            icon: 'audit',
+            permission: 'audit:read:platform',
+          },
+        ],
       },
       {
         label: 'System',
-        items: [{ href: '/admin/system', label: 'Settings and jobs', icon: 'settings' }],
+        items: [
+          {
+            href: '/admin/flags',
+            label: 'Feature flags',
+            icon: 'settings',
+            permission: 'admin:settings',
+          },
+          {
+            href: '/admin/maintenance',
+            label: 'Maintenance',
+            icon: 'settings',
+            permission: 'admin:settings',
+          },
+          {
+            href: '/admin/retention',
+            label: 'Data retention',
+            icon: 'audit',
+            permission: 'admin:settings',
+          },
+          {
+            href: '/admin/webhooks',
+            label: 'Webhook monitor',
+            icon: 'developer',
+            permission: 'admin:ops',
+          },
+          {
+            href: '/admin/system',
+            label: 'Jobs and SMTP',
+            icon: 'settings',
+            permission: 'admin:settings',
+          },
+        ],
       },
     ];
+    return sections
+      .map((section) => ({
+        ...section,
+        items: section.items.filter(
+          (item) => !item.permission || session.permissions.includes(item.permission),
+        ),
+      }))
+      .filter((section) => section.items.length > 0);
   }
 
   const workspace: NavSection = {

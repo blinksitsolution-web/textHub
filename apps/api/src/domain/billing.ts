@@ -10,6 +10,7 @@ export async function startTopUp(
     provider: PaymentProvider;
     email: string;
     idempotencyKey: string;
+    promoCode?: string;
   },
 ): Promise<{
   id: string;
@@ -29,6 +30,7 @@ export async function startTopUp(
         existing.provider === 'mock' || existing.checkoutUrl?.startsWith('sandbox:') === true,
     };
   }
+  const promoCode = await assertPromo(db, input.tenantId, input.promoCode);
   const reference = `th_${randomUUID().replace(/-/g, '').slice(0, 24)}`;
   const live = await liveCheckout(input.provider, {
     amountPesewas: input.amountPesewas,
@@ -41,6 +43,7 @@ export async function startTopUp(
       provider: live.sandbox ? 'mock' : input.provider,
       amountPesewas: input.amountPesewas,
       email: input.email,
+      promoCode,
       reference,
       idempotencyKey: input.idempotencyKey,
       checkoutUrl: live.checkoutUrl,
@@ -202,8 +205,133 @@ export async function creditPayment(
         ledgerTransactionId: posted.transactionId,
       },
     });
+    if (current.promoCode) {
+      const promo = await tx.promotion.findUnique({ where: { code: current.promoCode } });
+      const used = promo
+        ? await tx.promotionRedemption.findFirst({
+            where: { promotionId: promo.id, tenantId: current.tenantId },
+          })
+        : null;
+      if (promo?.active && !used) {
+        await postLedger(tx, {
+          idempotencyKey: `promo:${current.id}`,
+          kind: 'promo_bonus',
+          description: `Bonus ${promo.code}`,
+          referenceType: 'payment',
+          referenceId: current.id,
+          lines: [
+            {
+              accountCode: 'platform:suspense:GHS',
+              direction: 'debit',
+              amountPesewas: promo.bonusPesewas,
+            },
+            {
+              accountCode: `wallet:${current.tenantId}:available`,
+              direction: 'credit',
+              amountPesewas: promo.bonusPesewas,
+            },
+          ],
+          wallets: [
+            { tenantId: current.tenantId, availableDelta: promo.bonusPesewas, reservedDelta: 0n },
+          ],
+        });
+        await tx.promotionRedemption.create({
+          data: {
+            promotionId: promo.id,
+            tenantId: current.tenantId,
+            paymentId: current.id,
+            bonusPesewas: promo.bonusPesewas,
+          },
+        });
+        await tx.promotion.update({
+          where: { id: promo.id },
+          data: { redeemedCount: { increment: 1 } },
+        });
+      }
+    }
   });
   return true;
+}
+
+async function assertPromo(
+  db: PrismaClient,
+  tenantId: string,
+  code?: string,
+): Promise<string | null> {
+  const trimmed = code?.trim();
+  if (!trimmed) return null;
+  const promo = await db.promotion.findUnique({ where: { code: trimmed.toUpperCase() } });
+  if (!promo || !promo.active || (promo.expiresAt && promo.expiresAt.getTime() < Date.now())) {
+    throw new Error('That promotion code is not active.');
+  }
+  const used = await db.promotionRedemption.findFirst({
+    where: { promotionId: promo.id, tenantId },
+  });
+  if (used) throw new Error('This organisation has already used that code.');
+  return promo.code;
+}
+
+export async function refundPayment(
+  db: PrismaClient,
+  input: { paymentId: string; amountPesewas: bigint; reason: string; actorUserId: string },
+): Promise<{ id: string }> {
+  const payment = await db.payment.findUnique({
+    where: { id: input.paymentId },
+    include: { refunds: true },
+  });
+  if (!payment || payment.status !== 'succeeded') {
+    throw new Error('Only a completed payment can be refunded.');
+  }
+  const refunded = payment.refunds.reduce((sum, row) => sum + row.amountPesewas, 0n);
+  if (refunded + input.amountPesewas > payment.amountPesewas) {
+    throw new Error('The refund is larger than the amount still available on this payment.');
+  }
+  return db.$transaction(async (tx) => {
+    await postLedger(tx, {
+      idempotencyKey: `refund:${payment.id}:${refunded + input.amountPesewas}`,
+      kind: 'refund',
+      description: input.reason,
+      actorUserId: input.actorUserId,
+      referenceType: 'payment',
+      referenceId: payment.id,
+      lines: [
+        {
+          accountCode: `wallet:${payment.tenantId}:available`,
+          direction: 'debit',
+          amountPesewas: input.amountPesewas,
+        },
+        {
+          accountCode: 'platform:suspense:GHS',
+          direction: 'credit',
+          amountPesewas: input.amountPesewas,
+        },
+      ],
+      wallets: [
+        { tenantId: payment.tenantId, availableDelta: -input.amountPesewas, reservedDelta: 0n },
+      ],
+    });
+    const row = await tx.refund.create({
+      data: {
+        paymentId: payment.id,
+        tenantId: payment.tenantId,
+        amountPesewas: input.amountPesewas,
+        reason: input.reason,
+        actorUserId: input.actorUserId,
+      },
+    });
+    const count = await tx.invoice.count();
+    await tx.invoice.create({
+      data: {
+        tenantId: payment.tenantId,
+        number: `TH-${new Date().getUTCFullYear()}-${String(count + 1).padStart(5, '0')}`,
+        kind: 'refund',
+        amountPesewas: input.amountPesewas,
+        description: input.reason,
+        paymentId: payment.id,
+      },
+    });
+    return { id: row.id };
+  });
 }
 
 export async function postAdjustment(

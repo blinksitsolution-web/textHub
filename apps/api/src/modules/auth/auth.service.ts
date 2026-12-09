@@ -164,6 +164,10 @@ export class AuthService {
       });
     }
 
+    if (dto.portal === 'platform') {
+      await this.assertOperatorAccess(user.mfaEnabled, meta.ipAddress);
+    }
+
     const issued = await this.tokens.issue(user.id, meta);
     await this.prisma.loginEvent.create({
       data: {
@@ -315,6 +319,25 @@ export class AuthService {
       );
     }
     return { mfaEnabled: false };
+  }
+
+  private async assertOperatorAccess(mfaEnabled: boolean, ipAddress?: string): Promise<void> {
+    const rules = await this.prisma.adminIpRule.findMany();
+    if (rules.length > 0) {
+      const ip = ipAddress ?? '';
+      const allowed = rules.some((rule) => rule.cidr === ip || ip.endsWith(rule.cidr));
+      if (!allowed) {
+        throw new ForbiddenException('This address is not on the operator allowlist.');
+      }
+    }
+    const policy = await this.prisma.systemSetting.findUnique({
+      where: { key: 'require_admin_mfa' },
+    });
+    if (policy?.value === true && !mfaEnabled) {
+      throw new ForbiddenException(
+        'Turn on two-factor authentication before using the operator portal.',
+      );
+    }
   }
 
   private parsePhone(phone?: string): string | null {

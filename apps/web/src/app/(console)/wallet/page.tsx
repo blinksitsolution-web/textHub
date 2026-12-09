@@ -61,6 +61,14 @@ export default async function WalletPage() {
                   <option value="mock">Sandbox only</option>
                 </select>
               </label>
+              <label className="block text-sm">
+                <span className="mb-1.5 block font-medium">Promotion code</span>
+                <input
+                  name="promoCode"
+                  placeholder="WELCOME100"
+                  className="h-10 w-full rounded-md border border-line px-3 text-sm"
+                />
+              </label>
               <input type="hidden" name="email" value={session.user.email} />
             </ActionForm>
           </div>

@@ -74,6 +74,14 @@ export class JwtAuthGuard implements CanActivate {
 
     const role = membership.role as MembershipRole;
     const tenantType = membership.tenant.type as TenantType;
+    let permissions = permissionsForRole(role, tenantType);
+    if (tenantType === 'platform' && role !== 'platform_owner') {
+      const grant = await this.prisma.platformGrant.findUnique({
+        where: { userId: user.id },
+        include: { role: true },
+      });
+      if (grant) permissions = grant.role.permissions as Permission[];
+    }
     request.auth = {
       user: { id: user.id, email: user.email, fullName: user.fullName, status: user.status },
       tenant: {
@@ -86,7 +94,7 @@ export class JwtAuthGuard implements CanActivate {
         suspensionReason: membership.tenant.suspensionReason,
       },
       membership: { id: membership.id, role },
-      permissions: permissionsForRole(role, tenantType),
+      permissions,
     };
     return true;
   }

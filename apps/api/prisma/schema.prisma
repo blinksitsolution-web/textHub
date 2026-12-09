@@ -147,6 +147,7 @@ model User {
   emailTokens      EmailToken[]
   notificationPrefs NotificationPreference[]
   apiKeysCreated   ApiKey[]
+  platformGrant    PlatformGrant?
 
   @@map("users")
 }
@@ -440,6 +441,7 @@ model Payment {
   providerRef      String?         @map("provider_ref")
   checkoutUrl      String?         @map("checkout_url")
   email            String
+  promoCode        String?         @map("promo_code")
   idempotencyKey   String          @unique @map("idempotency_key")
   raw              Json            @default("{}")
   createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -447,6 +449,7 @@ model Payment {
 
   tenant   Tenant    @relation(fields: [tenantId], references: [id])
   invoices Invoice[]
+  refunds  Refund[]
 
   @@index([tenantId, createdAt])
   @@map("payments")
@@ -828,6 +831,52 @@ model CreditTransfer {
 
   @@index([resellerTenantId, createdAt])
   @@map("credit_transfers")
+}
+
+model Refund {
+  id            String   @id @default(uuid()) @db.Uuid
+  paymentId     String   @map("payment_id") @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  amountPesewas BigInt   @map("amount_pesewas")
+  reason        String
+  actorUserId   String   @map("actor_user_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  payment Payment @relation(fields: [paymentId], references: [id])
+
+  @@index([tenantId])
+  @@map("refunds")
+}
+
+model PromotionRedemption {
+  id           String   @id @default(uuid()) @db.Uuid
+  promotionId  String   @map("promotion_id") @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  paymentId    String   @unique @map("payment_id") @db.Uuid
+  bonusPesewas BigInt   @map("bonus_pesewas")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([promotionId, tenantId])
+  @@map("promotion_redemptions")
+}
+
+model PlatformRole {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique
+  permissions String[]
+  grants      PlatformGrant[]
+
+  @@map("platform_roles")
+}
+
+model PlatformGrant {
+  userId String @id @map("user_id") @db.Uuid
+  roleId String @map("role_id") @db.Uuid
+
+  user User         @relation(fields: [userId], references: [id])
+  role PlatformRole @relation(fields: [roleId], references: [id])
+
+  @@map("platform_grants")
 }
 
 model TenantProfile {
