@@ -52,16 +52,20 @@ export async function proxy(request: NextRequest) {
   };
   const response = NextResponse.redirect(request.url);
   const secure = process.env.COOKIE_SECURE === 'true';
+  const sameSite =
+    process.env.COOKIE_SAMESITE === 'strict' || process.env.COOKIE_SAMESITE === 'none'
+      ? process.env.COOKIE_SAMESITE
+      : 'lax';
   response.cookies.set('texthub_access', data.accessToken, {
     httpOnly: true,
-    sameSite: 'lax',
+    sameSite,
     secure,
     path: '/',
     maxAge: data.expiresIn,
   });
   response.cookies.set('texthub_refresh', data.refreshToken, {
     httpOnly: true,
-    sameSite: 'lax',
+    sameSite,
     secure,
     path: '/',
     maxAge: 60 * 60 * 24 * 14,

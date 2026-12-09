@@ -65,6 +65,8 @@ pnpm dev
 
 `pnpm dev` starts the API, the outbox worker, and the web app. The worker only publishes outbox rows onto the `texthub.outbox` queue. It does not send SMS.
 
+A machine without Docker is covered in [docs/run-without-docker.md](docs/run-without-docker.md), including a public HTTPS tunnel in front of the web app.
+
 ## Checks
 
 ```bash

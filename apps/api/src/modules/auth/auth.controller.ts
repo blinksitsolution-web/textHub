@@ -94,7 +94,7 @@ export class AuthController {
   ): void {
     const base = {
       httpOnly: true,
-      sameSite: 'lax' as const,
+      sameSite: this.config.cookieSameSite,
       secure: this.config.cookieSecure,
       path: '/',
     };

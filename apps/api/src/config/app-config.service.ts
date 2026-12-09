@@ -12,4 +12,8 @@ export class AppConfig {
   get cookieSecure(): boolean {
     return this.env.COOKIE_SECURE === 'true';
   }
+
+  get cookieSameSite(): 'lax' | 'strict' | 'none' {
+    return this.env.COOKIE_SAMESITE;
+  }
 }

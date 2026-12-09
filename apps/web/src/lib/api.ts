@@ -15,10 +15,16 @@ export async function api(path: string, init?: RequestInit): Promise<Response> {
   return fetch(`${apiBase()}${path}`, { ...init, headers, cache: 'no-store' });
 }
 
+export function cookieSameSite(): 'lax' | 'strict' | 'none' {
+  const value = process.env.COOKIE_SAMESITE;
+  if (value === 'strict' || value === 'none') return value;
+  return 'lax';
+}
+
 export function cookieOptions(maxAge: number) {
   return {
     httpOnly: true,
-    sameSite: 'lax' as const,
+    sameSite: cookieSameSite(),
     secure: process.env.COOKIE_SECURE === 'true',
     path: '/',
     maxAge,

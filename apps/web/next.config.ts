@@ -8,10 +8,29 @@ if (existsSync(envFile)) {
   config({ path: envFile, override: false });
 }
 
+function splitList(value: string | undefined): string[] {
+  return (value ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+}
+
+const allowedOrigins = splitList(process.env.NEXT_ALLOWED_ORIGINS);
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   transpilePackages: ['@texthub/shared'],
+  ...(allowedOrigins.length > 0
+    ? {
+        allowedDevOrigins: allowedOrigins,
+        experimental: {
+          serverActions: {
+            allowedOrigins,
+          },
+        },
+      }
+    : {}),
 };
 
 export default nextConfig;
