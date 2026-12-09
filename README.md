@@ -24,6 +24,36 @@ Currency is GHS, stored as integer pesewas.
 
 ## Run it locally
 
+One command. The first start builds the images, then Postgres, Redis, the API, the outbox worker, and the web app come up together. The API applies migrations and the demo seed before it listens.
+
+```bash
+docker compose --profile app up --build
+```
+
+- Web: http://127.0.0.1:3000
+- API: http://127.0.0.1:4000
+- OpenAPI: http://127.0.0.1:4000/api/docs
+
+Postgres 19 and Redis 8.12 are the Compose images. A data volume created by an older Postgres major cannot be reused; reset it with `docker compose down -v` before the first start on 19.
+
+Copy `.env.example` to `.env` only when you want to override the local JWT secret or the admin password. The command above works without that file.
+
+### Demo logins
+
+These accounts are created by the seed. They are for local trial only. Change them before any shared deployment.
+
+| Who                                 | Email                        | Password           | Lands on                      |
+| ----------------------------------- | ---------------------------- | ------------------ | ----------------------------- |
+| Platform admin (Blinks IT Solution) | `admin@blinksit.local`       | `ChangeMe-Admin-1` | Tenants                       |
+| Direct customer (Accra Provisions)  | `ama@accra-provisions.test`  | `Market-Pass-1`    | Overview                      |
+| Reseller (Northstar Agency)         | `kojo@northstar-agency.test` | `Agency-Pass-1`    | Overview, with child accounts |
+
+A new organisation that registers at `/register` stays **pending** until the platform admin approves it. An approved reseller can create child customers. Child customers start active.
+
+### Run the apps on the host instead
+
+Use this when you want hot reload and only the databases in Docker.
+
 ```bash
 cp .env.example .env
 docker compose up -d postgres redis
@@ -33,34 +63,7 @@ pnpm db:seed
 pnpm dev
 ```
 
-- Web: http://127.0.0.1:3000
-- API: http://127.0.0.1:4000
-- OpenAPI: http://127.0.0.1:4000/api/docs
-
-Postgres 19 and Redis 8.12 are the Compose images. A data volume created by an older Postgres major cannot be reused; reset it with `docker compose down -v` before the first start on 19.
-
 `pnpm dev` starts the API, the outbox worker, and the web app. The worker only publishes outbox rows onto the `texthub.outbox` queue. It does not send SMS.
-
-### Seeded platform admin
-
-Local only. Change the password before any shared deployment.
-
-- Email: `admin@blinksit.local`
-- Password: `ChangeMe-Admin-1`
-- Organisation: Blinks IT Solution (platform owner)
-
-A new direct business or reseller registers at `/register` and stays **pending** until this admin approves them. An approved reseller can create child customers. Child customers start active.
-
-### Full stack in Docker
-
-Infrastructure is the default Compose project. The API, worker, and web images are behind the `app` profile:
-
-```bash
-cp .env.example .env
-docker compose --profile app up --build
-```
-
-The API container applies migrations and the idempotent seed on startup.
 
 ## Checks
 

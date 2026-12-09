@@ -31,14 +31,19 @@ services:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
-    env_file:
-      - .env
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://texthub:texthub@postgres:5432/texthub?schema=public
       REDIS_URL: redis://redis:6379
       WEB_ORIGIN: http://127.0.0.1:3000
       PORT: 4000
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-replace-with-a-random-string-of-at-least-32-characters}
+      JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
+      REFRESH_TTL_DAYS: ${REFRESH_TTL_DAYS:-14}
+      COOKIE_SECURE: 'false'
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@blinksit.local}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-ChangeMe-Admin-1}
+      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Platform Admin}
     ports:
       - '4000:4000'
     depends_on:
@@ -52,8 +57,6 @@ services:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
-    env_file:
-      - .env
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://texthub:texthub@postgres:5432/texthub?schema=public
@@ -72,11 +75,11 @@ services:
       dockerfile: apps/web/Dockerfile
       args:
         API_INTERNAL_URL: http://api:4000
-        JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+        JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-replace-with-a-random-string-of-at-least-32-characters}
         COOKIE_SECURE: 'false'
     environment:
       API_INTERNAL_URL: http://api:4000
-      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-replace-with-a-random-string-of-at-least-32-characters}
       COOKIE_SECURE: 'false'
     ports:
       - '3000:3000'
