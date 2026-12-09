@@ -34,7 +34,7 @@ docker compose --profile app up --build
 - API: http://127.0.0.1:4000
 - OpenAPI: http://127.0.0.1:4000/api/docs
 
-Postgres 19 and Redis 8.12 are the Compose images. A data volume created by an older Postgres major cannot be reused; reset it with `docker compose down -v` before the first start on 19.
+Postgres 19 and Redis 8.12 are the Compose images. Postgres 18 and newer keep their data under `/var/lib/postgresql`, not `/var/lib/postgresql/data`. A volume created for an older image cannot be reused; reset it with `docker compose down -v` before the first start on 19.
 
 Copy `.env.example` to `.env` only when you want to override the local JWT secret or the admin password. The command above works without that file.
 
