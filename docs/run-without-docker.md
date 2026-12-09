@@ -63,6 +63,8 @@ pnpm db:seed
 pnpm dev
 ```
 
+Node.js 26 images no longer include Corepack. If `corepack` is missing, install pnpm with `npm install -g pnpm@12.28.0` instead of the two Corepack lines.
+
 `pnpm dev` starts the API on port 4000, the outbox worker, and the web app on port 3000. Open http://127.0.0.1:3000.
 
 To run them in separate terminals instead:
